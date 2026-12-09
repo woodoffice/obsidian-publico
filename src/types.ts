@@ -39,6 +39,8 @@ export interface Subject {
   wikipediaLang: string;
   makers: string[];
   kind: 'person' | 'work' | 'other';
+  /** What the note's own properties say it is about, if anything. */
+  hint?: import('./profile.ts').Profile | '';
 }
 
 export type Fetcher = (url: string) => Promise<unknown>;

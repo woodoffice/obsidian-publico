@@ -1,3 +1,4 @@
+import { profileFromNote } from './profile.ts';
 import { kindFromType } from './rank.ts';
 import type { Subject } from './types.ts';
 
@@ -38,5 +39,6 @@ export function subjectFrom(basename: string, fm: Record<string, unknown> | unde
     wikipediaLang: wp?.lang ?? '',
     makers,
     kind: kindFromType(data.type),
+    hint: profileFromNote(fm),
   };
 }

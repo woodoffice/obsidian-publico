@@ -36,7 +36,7 @@ void test('asset names follow slug-hash.ext', () => {
 
 void test('subject reads Wikidata, Wikipedia URL and makers from the note', () => {
   const s = subjectFrom('Haus am Horn', { wikidata: 'Q123', url: 'https://de.wikipedia.org/wiki/Haus_am_Horn', makers: ['[[People/Georg Muche|Muche]]'] }, 'wikidata');
-  assert.deepEqual(s, { title: 'Haus am Horn', wikidata: 'Q123', wikipediaTitle: 'Haus am Horn', wikipediaLang: 'de', makers: ['Georg Muche'], kind: 'other' });
+  assert.deepEqual(s, { title: 'Haus am Horn', wikidata: 'Q123', wikipediaTitle: 'Haus am Horn', wikipediaLang: 'de', makers: ['Georg Muche'], kind: 'other', hint: '' });
   assert.equal(parseQid('https://www.wikidata.org/wiki/Q42'), 'Q42');
   assert.equal(parseWikipediaUrl('https://example.com/wiki/X'), null);
   assert.equal(linkText('plain'), 'plain');

@@ -165,17 +165,23 @@ function claimValues(claims: Json, property: string): string[] {
 }
 
 /** Image files (P18) and Commons category (P373) for a Wikidata item. */
-export interface WikidataItem { images: string[]; category: string; human: boolean; made: boolean; metId: string; aicId: string }
-const NO_ITEM: WikidataItem = { images: [], category: '', human: false, made: false, metId: '', aicId: '' };
+export interface WikidataItem { images: string[]; category: string; human: boolean; made: boolean; metId: string; aicId: string; types: string[]; occupations: string[]; located: boolean; dated: boolean }
+export const NO_ITEM: WikidataItem = { images: [], category: '', human: false, made: false, metId: '', aicId: '', types: [], occupations: [], located: false, dated: false };
 
 /** Image files (P18), Commons category (P373), whether it is a human (P31 = Q5) or a made thing (P170 creator), and museum IDs: the Met (P3634) and the Art Institute of Chicago (P4610). */
 export async function wikidataItem(get: Fetcher, qid: string): Promise<WikidataItem> {
   if (!/^Q\d+$/.test(qid)) return NO_ITEM;
   const res = await get(query(WIKIDATA_API, { action: 'wbgetclaims', entity: qid }));
   const claims = obj(obj(res).claims);
-  const p31 = obj(claims).P31;
-  const human = Array.isArray(p31) && p31.some((c) => str(obj(obj(obj(obj(c).mainsnak).datavalue).value).id) === 'Q5');
+  const ids = (prop: string) => (Array.isArray(claims[prop]) ? claims[prop] : []).map((c) => str(obj(obj(obj(obj(c).mainsnak).datavalue).value).id)).filter(Boolean);
+  const has = (prop: string) => Array.isArray(claims[prop]) && claims[prop].length > 0;
+  const types = ids('P31');
+  const human = types.includes('Q5');
   return {
+    types,
+    occupations: ids('P106'),
+    located: has('P625'),
+    dated: has('P580') || has('P585') || has('P571'),
     images: claimValues(claims, 'P18'),
     category: claimValues(claims, 'P373')[0] ?? '',
     human,
@@ -198,7 +204,7 @@ export async function wikipediaPage(get: Fetcher, lang: string, title: string): 
  * search: 'always' runs the text search, 'auto' only when the note's own matches found fewer than three images
  * (a name search for a person mostly returns streets and trams named after them), 'never' skips it.
  */
-export interface FindOptions { lang: string; limit: number; query?: string; search: 'always' | 'auto' | 'never'; deep?: boolean; onProgress?: (stage: Stage, found: Candidate[]) => void }
+export interface FindOptions { lang: string; limit: number; query?: string; search: 'always' | 'auto' | 'never'; deep?: boolean; onProgress?: (stage: Stage, found: Candidate[]) => void; onItem?: (qid: string, item: WikidataItem) => void }
 
 export type Stage = 'wikipedia' | 'wikidata' | 'depicts' | 'creator' | 'category' | 'search';
 
@@ -227,6 +233,7 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
   if (!qid && page.wikidata) qid = page.wikidata;
 
   const item = qid ? await safe(wikidataItem(get, qid), NO_ITEM) : NO_ITEM;
+  opts.onItem?.(qid, item);
   add(await safe(commonsFiles(get, item.images, 'wikidata', qid), []));
   done('wikidata');
   if (page.image) {

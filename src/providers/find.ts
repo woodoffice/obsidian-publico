@@ -1,6 +1,7 @@
+import { profileFromItem, rankKind, ROUTES, type Profile } from '../profile.ts';
 import type { SubjectKind } from '../rank.ts';
 import type { Candidate, Fetcher, Pager, Subject } from '../types.ts';
-import { aicById, metById, museumPagers, relevant, type SourceOptions } from './museums.ts';
+import { aicById, metById, museumPagers, relevant, SOURCE_IDS, type SourceId, type SourceOptions } from './museums.ts';
 import { findCandidates, type FindOptions } from './wikimedia.ts';
 
 /** The same pager, keeping only results that pass the test. */
@@ -14,7 +15,7 @@ function filtered(p: Pager, keep: (c: Candidate) => boolean): Pager {
   };
 }
 
-export interface FindAllResult { candidates: Candidate[]; wikidata: string; notes: string[]; more: Pager[]; kind: SubjectKind; failed: string[] }
+export interface FindAllResult { candidates: Candidate[]; wikidata: string; notes: string[]; more: Pager[]; kind: SubjectKind; profile: Profile; failed: string[] }
 
 /**
  * Wikimedia first, museums and archives alongside. The museum searches start at once and stream in as they land;
@@ -30,11 +31,29 @@ export async function findAll(get: Fetcher, subject: Subject, opts: FindOptions 
   const failed: string[] = [];
   const typed = opts.query?.trim() ?? '';
   const text = typed || [subject.title, ...(subject.kind === 'work' ? subject.makers.slice(0, 1) : [])].join(' ');
-  const person = subject.kind === 'person';
-  const pagers = (opts.museums ? museumPagers(get, text, opts, seen, person) : []).map((p) => filtered(p, (c) => relevant(c, typed || subject.title, person && !typed)));
-  const firstPages = pagers.map((p) => p.next().then((items) => { outside.push(...items); emit(); }, (err: unknown) => { p.done = true; failed.push(p.label); console.warn('Publico:', p.label, err); }));
-
-  const res = await findCandidates(get, subject, { ...opts, onProgress: (_stage, found) => { wm = found; emit(); } });
+  let profile: Profile = subject.hint || 'other';
+  const pagers: Pager[] = [];
+  const firstPages: Promise<void>[] = [];
+  // Museums wait for Wikidata (two quick requests) so they can be chosen by what the subject is.
+  const startMuseums = () => {
+    if (!opts.museums) return;
+    const route = new Set<SourceId>(typed ? SOURCE_IDS : ROUTES[profile]);
+    const sources = Object.fromEntries(SOURCE_IDS.map((id) => [id, opts.sources[id] && route.has(id)])) as Record<SourceId, boolean>;
+    const person = profile === 'person' || profile === 'artist';
+    const list = museumPagers(get, text, { sources, keys: opts.keys }, seen, person).map((p) => filtered(p, (c) => relevant(c, typed || subject.title, person && !typed)));
+    pagers.push(...list);
+    for (const p of list) firstPages.push(p.next().then((items) => { outside.push(...items); emit(); }, (err: unknown) => { p.done = true; failed.push(p.label); console.warn('Publico:', p.label, err); }));
+  };
+  const res = await findCandidates(get, subject, {
+    ...opts,
+    onProgress: (_stage, found) => { wm = found; emit(); },
+    onItem: (_qid, it) => {
+      const fromItem = profileFromItem(it);
+      // The note's own type wins, except that Wikidata may know a person is also an artist.
+      profile = !subject.hint ? fromItem : subject.hint === 'person' && fromItem === 'artist' ? 'artist' : subject.hint;
+      startMuseums();
+    },
+  });
   wm = res.candidates;
   const { item } = res;
   const lookups: Promise<Candidate[]>[] = [];
@@ -44,6 +63,6 @@ export async function findAll(get: Fetcher, subject: Subject, opts: FindOptions 
   emit();
   await Promise.all(firstPages);
 
-  const kind: SubjectKind = subject.kind !== 'other' ? subject.kind : item.human ? 'person' : item.made || item.metId || item.aicId ? 'work' : 'other';
-  return { candidates: all(), wikidata: res.wikidata, notes: res.notes, more: [...res.more, ...pagers.filter((p) => !p.done)], kind, failed };
+  const kind: SubjectKind = profile === 'other' && subject.kind !== 'other' ? subject.kind : rankKind(profile);
+  return { candidates: all(), wikidata: res.wikidata, notes: res.notes, more: [...res.more, ...pagers.filter((p) => !p.done)], kind, profile, failed };
 }
