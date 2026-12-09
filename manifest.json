@@ -3,7 +3,7 @@
   "name": "Publico",
   "version": "0.2.0",
   "minAppVersion": "1.15.0",
-  "description": "Find images from Wikimedia and save them to your notes with their source, licence and credit.",
+  "description": "Find images from museums, archives and Wikimedia, and save them to your notes with their source, licence and credit.",
   "author": "WOOD OFFICE",
   "isDesktopOnly": false
 }
