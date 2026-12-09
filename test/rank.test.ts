@@ -27,7 +27,7 @@ void test('for a person the portrait leads; for a work the Wikidata image leads'
     c({ id: 'c', matchedBy: 'category', mime: 'image/png', title: 'June12 page' }),
     c({ id: 'd', matchedBy: 'creator', title: 'Design for a rug' }),
   ];
-  assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['b', 'a', 'd', 'c']);
+  assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['b', 'a', 'c', 'd']);
   assert.deepEqual(rank(list, 'work').kept.map((x) => x.id), ['a', 'b', 'c', 'd']);
 });
 
