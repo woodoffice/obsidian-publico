@@ -1,5 +1,5 @@
 import { MarkdownView, Notice, Plugin, TFile, type Editor } from 'obsidian';
-import { acquire, existingAssetFor, fetchJson, trashIfUnused } from './acquire.ts';
+import { acquire, fetchJson, trashIfUnused } from './acquire.ts';
 import { findAll } from './providers/find.ts';
 import { rank } from './rank.ts';
 import { applyChanges, creditLine, placeSpecimen, planChanges, proposedValues, restore, type Change, type Role } from './record.ts';
@@ -96,8 +96,8 @@ export default class PublicoPlugin extends Plugin {
       new Notice('This note already has a cover. Nothing was changed.');
       return;
     }
-    const reused = existingAssetFor(this.app, this.settings.mapping.imageSource.property, this.settings.mapping.cover.property, c.sourcePage);
-    const asset = reused ? { path: reused, created: false } : await acquire(this.app, c, this.settings.assetFolder, file.path);
+    const asset = await acquire(this.app, c, this.settings.assetFolder, file.path);
+    const reused = !asset.created;
     const undo: UndoRecord = { file, previous: {}, bodyBefore: '', bodyAfter: '', asset: asset.path, created: asset.created };
 
     if (opts.mode === 'cover') {

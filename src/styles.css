@@ -67,7 +67,7 @@
 .publico-record { display: grid; grid-template-columns: 8ch minmax(0, 1fr); gap: 8px 14px; margin: 0; }
 .publico-record dt { color: var(--p-grey); }
 .publico-record dd { margin: 0; overflow-wrap: anywhere; }
-.publico-record a { color: var(--p-ink); text-decoration: underline; text-decoration-color: var(--p-line); text-underline-offset: 3px; }
+.publico-record a { color: var(--p-ink); border-bottom: 1px solid var(--p-line); }
 .publico-warn { color: var(--p-accent); }
 
 .publico-undo { margin-left: 8px; }
