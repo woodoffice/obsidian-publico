@@ -2,7 +2,7 @@ import { MarkdownView, Notice, Plugin, TFile, type Editor } from 'obsidian';
 import { acquire, existingAssetFor, fetchJson, trashIfUnused } from './acquire.ts';
 import { findAll } from './providers/find.ts';
 import { rank } from './rank.ts';
-import { applyChanges, placeSpecimen, planChanges, proposedValues, restore, type Change, type Role } from './record.ts';
+import { applyChanges, creditLine, placeSpecimen, planChanges, proposedValues, restore, type Change, type Role } from './record.ts';
 import { allowed, DEFAULT_SETTINGS, normalizeSettings, type PublicoSettings } from './settings.ts';
 import { PublicoSettingTab } from './settings-tab.ts';
 import { subjectFrom } from './subject.ts';
@@ -113,14 +113,29 @@ export default class PublicoPlugin extends Plugin {
           return next;
         });
       }
-    } else if (opts.mode === 'inline' && opts.editor) {
-      opts.editor.replaceSelection(`![[${asset.path}]]\n*${c.creator || c.title}. ${c.licence}.*\n`);
+    } else if (opts.mode === 'inline') {
+      // An extra picture in the body, with its credit, at the cursor (or at the end without an editor). The cover stays.
+      const credit = creditLine(c) || c.title;
+      const block = `![[${asset.path}]]\n*${credit}. ${c.licence}.*${c.sourcePage ? ` [Source](${c.sourcePage})` : ''}\n`;
+      if (opts.editor) {
+        undo.bodyBefore = opts.editor.getValue();
+        const at = opts.editor.getCursor();
+        const lead = opts.editor.getLine(at.line).trim() ? '\n\n' : '';
+        opts.editor.replaceSelection(`${lead}${block}\n`);
+        undo.bodyAfter = opts.editor.getValue();
+      } else {
+        await this.app.vault.process(file, (text) => {
+          const next = `${text.replace(/\s*$/, '')}\n\n${block}`;
+          undo.bodyBefore = text; undo.bodyAfter = next;
+          return next;
+        });
+      }
     }
 
-    const label = opts.mode === 'download' ? `Saved ${asset.path}` : `Added ${c.title}${reused ? ' (reused existing file)' : ''}`;
+    const label = opts.mode === 'download' ? `Saved ${asset.path}` : opts.mode === 'inline' ? `Inserted ${c.title}` : `Added ${c.title}${reused ? ' (reused existing file)' : ''}`;
     const frag = createFragment((f) => {
       f.createSpan({ text: `${label}. ` });
-      if (opts.mode === 'cover') {
+      if (opts.mode !== 'download') {
         const btn = f.createEl('button', { text: 'Undo', cls: 'publico-undo' });
         btn.addEventListener('click', () => void this.undo(undo));
       }
@@ -129,7 +144,9 @@ export default class PublicoPlugin extends Plugin {
   }
 
   private async undo(u: UndoRecord): Promise<void> {
-    if (u.bodyAfter) await this.app.vault.process(u.file, (text) => text === u.bodyAfter ? u.bodyBefore : text);
+    const editor = this.editorFor(u.file);
+    if (u.bodyAfter && editor && editor.getValue() === u.bodyAfter) editor.setValue(u.bodyBefore);
+    else if (u.bodyAfter) await this.app.vault.process(u.file, (text) => text === u.bodyAfter ? u.bodyBefore : text);
     await this.app.fileManager.processFrontMatter(u.file, (fm: Record<string, unknown>) => restore(fm, u.previous));
     if (u.created) window.setTimeout(() => void trashIfUnused(this.app, u.asset), 500);
     new Notice('Undone.');

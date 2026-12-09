@@ -67,6 +67,7 @@ export class FindModal extends Modal {
     key('ArrowDown', () => this.moveRow(1));
     key('ArrowUp', () => this.moveRow(-1));
     key('Enter', () => this.choose());
+    this.scope.register(['Alt'], 'Enter', () => { if (document.activeElement !== this.input) this.choose('inline'); return false; });
     // Quick Look's other key works from anywhere, even while typing.
     this.scope.register(['Mod'], 'y', () => { this.togglePeek(); return false; });
     this.scope.register([], 'Escape', () => {
@@ -322,16 +323,18 @@ export class FindModal extends Modal {
     const right = f.createDiv('publico-foot-right');
     const inline = this.plugin.settings.specimenBlock;
     right.createSpan({ text: inline ? '↵ set as cover and inline' : '↵ set as cover' });
+    right.createSpan({ text: '⌥↵ insert' });
     right.createSpan({ text: this.peeking ? 'space hide' : 'space or ⌘-click peek' });
     right.createSpan({ text: 'esc' });
   }
 
-  private choose(): void {
+  /** cover: set as the note's cover. inline: put the picture in the body at the cursor and leave the cover alone. */
+  private choose(mode: 'cover' | 'inline' = 'cover'): void {
     const c = this.list[this.selected];
     if (!c) return;
     this.close();
     void this.plugin
-      .commit(this.file, c, { mode: 'cover', replace: new Set(['cover']), specimen: this.plugin.settings.specimenBlock, wikidata: this.wikidata, editor: this.editor })
+      .commit(this.file, c, { mode, replace: new Set(['cover']), specimen: this.plugin.settings.specimenBlock, wikidata: this.wikidata, editor: this.editor })
       .catch((err) => {
         console.error('Publico', err);
         new Notice('Publico could not save the image.');
