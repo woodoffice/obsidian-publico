@@ -60,7 +60,7 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
   assert.equal(res.notes.length, 1);
 
   const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: false, deep: false });
-  assert.deepEqual(quick.candidates.map((c) => c.id), ['File:Wd.jpg'], 'quick grab uses only the direct matches');
+  assert.deepEqual(quick.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg'], 'quick grab uses only the direct matches; the licence filter decides later');
 });
 
 void test('a typed query still shows the note matches first, then searches for the query', async () => {
