@@ -38,7 +38,7 @@ void test('find orders Wikidata, Wikipedia, depicts, category, creator, then sea
     const u = new URL(url);
     const p = u.searchParams;
     if (u.host === 'www.wikidata.org') return { claims: { P18: [{ mainsnak: { datavalue: { value: 'Wd.jpg' } } }], P373: [{ mainsnak: { datavalue: { value: 'Anni Albers' } } }] } };
-    if (u.host.endsWith('wikipedia.org') && p.get('prop') === 'imageinfo') return { query: { pages: [page('File:Fairuse.jpg', 'Fair use')] } };
+    if (u.host.endsWith('wikipedia.org') && p.get('prop')?.startsWith('imageinfo')) return { query: { pages: [page('File:Fairuse.jpg', 'Fair use')] } };
     if (u.host.endsWith('wikipedia.org')) return { query: { pages: [{ title: 'Anni Albers', pageimage: 'Fairuse.jpg', pageprops: { wikibase_item: 'Q7' } }] } };
     const search = p.get('gsrsearch') ?? '';
     if (search.startsWith('haswbstatement:P180=Q7')) return { query: { pages: [page('File:Portrait.jpg', 'CC BY 2.0')] } };

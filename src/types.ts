@@ -29,6 +29,8 @@ export interface Candidate {
   artworkRights: string;
   description: string;
   wikidata: string;
+  /** Words that say what the file is, such as its Commons categories. Used for ranking only. */
+  tags?: string;
 }
 
 /** What the plugin knows about a note before it searches. */

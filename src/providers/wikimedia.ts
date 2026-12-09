@@ -86,6 +86,7 @@ export function candidateFromCommons(page: unknown, matchedBy: MatchSource, wiki
     credit: '',
     artworkRights: '',
     description: plainText(meta(ext, 'ImageDescription'), 300),
+    tags: (Array.isArray(p.categories) ? p.categories : []).map((cat) => str(obj(cat).title).replace(/^Category:/, '')).join(' · '),
     wikidata,
   };
 }
@@ -95,7 +96,7 @@ function pagesOf(response: unknown): unknown[] {
   return Array.isArray(pages) ? pages : [];
 }
 
-const INFO_PARAMS = { prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: String(THUMB_WIDTH), iiextmetadatafilter: 'LicenseShortName|License|LicenseUrl|Artist|Credit|DateTimeOriginal|ObjectName|AttributionRequired|ImageDescription' };
+const INFO_PARAMS = { prop: 'imageinfo|categories', clshow: '!hidden', cllimit: 'max', iiprop: 'url|size|mime|extmetadata', iiurlwidth: String(THUMB_WIDTH), iiextmetadatafilter: 'LicenseShortName|License|LicenseUrl|Artist|Credit|DateTimeOriginal|ObjectName|AttributionRequired|ImageDescription' };
 
 export async function commonsFiles(get: Fetcher, names: string[], matchedBy: MatchSource, wikidata = '', api = COMMONS_API): Promise<Candidate[]> {
   if (names.length === 0) return [];

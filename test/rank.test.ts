@@ -45,6 +45,7 @@ void test('for a person, things named after them sink below photos of them', () 
     c({ id: 'drive', matchedBy: 'depicts', title: 'Bob Dylan Drive sign' }),
     c({ id: 'concert', matchedBy: 'search', title: 'Bob Dylan performing in 1984' }),
     c({ id: 'photo', matchedBy: 'depicts', title: 'Bob Dylan and Joan Baez' }),
+    c({ id: 'single', matchedBy: 'depicts', title: 'Bob Dylan Knockin on Heavens Door', tags: 'Bob Dylan singles · Knockin\' on Heaven\'s Door' }),
   ];
-  assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['photo', 'concert', 'label', 'drive']);
+  assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['photo', 'concert', 'label', 'drive', 'single']);
 });

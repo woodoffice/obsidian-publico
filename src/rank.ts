@@ -5,7 +5,7 @@ export type SubjectKind = 'person' | 'work' | 'other';
 const JUNK = /screenshot|screen shot|bildschirmfoto|logo|wordmark|\bflag\b|coat of arms|wappen|signature|unterschrift|\bicon\b|\bmap\b|locator|diagram|qr code|barcode|\bstamp\b|banknote/i;
 const PERSON_HINT = /portrait|porträt|photograph of|\bphoto\b|bildnis|performing|in concert|\blive\b|on stage|interview|\bin (1[89]|20)\d\d\b/i;
 // Things named after a person, or about them, that are not pictures of them.
-const ABOUT_NOT_OF = /\brecord\b|\bsingle\b|\blabel\b|vinyl|\b45\b|\brpm\b|album|\bsleeve\b|\bcd\b|exhibition|exposition|ausstellung|museum|\bstore\b|\bshop\b|\bdrive\b|\bstreet\b|\bavenue\b|\bstraße\b|\bstrasse\b|\bgatan\b|\bsign\b|plaque|poster|\bstatue\b|\bbust\b|mural|graffiti|\bgrave\b|tomb|memorial|monument|\bhouse\b|birthplace|ticket|\bbook\b|cover of|magazine|newspaper|stamp|coin/i;
+const ABOUT_NOT_OF = /\bsingles?\b|\brecords\b|discography|record label|columbia records|\bcbs\b|\bstereo\b|sheet music|lyrics|manuscript|handwrit|autograph|letters?\b|\bnobel\b|exhibits?\b|exhibitions? in|streets? named|roads? named|named after|in popular culture|\bbooks? by\b|\brecord\b|\bsingle\b|\blabel\b|vinyl|\b45\b|\brpm\b|album|\bsleeve\b|\bcd\b|exhibition|exposition|ausstellung|museum|\bstore\b|\bshop\b|\bdrive\b|\bstreet\b|\bavenue\b|\bstraße\b|\bstrasse\b|\bgatan\b|\bsign\b|plaque|poster|\bstatue\b|\bbust\b|mural|graffiti|\bgrave\b|tomb|memorial|monument|\bhouse\b|birthplace|ticket|\bbook\b|cover of|magazine|newspaper|stamp|coin/i;
 
 /** Things that are almost never the image a note wants. */
 export function junkReason(c: Candidate, minSide = 300): string | null {
@@ -31,7 +31,7 @@ const BASE: Record<SubjectKind, Record<MatchSource, number>> = {
 
 export function score(c: Candidate, kind: SubjectKind): number {
   let s = BASE[kind][c.matchedBy];
-  const text = `${c.title} ${c.description}`;
+  const text = `${c.title} ${c.description} ${c.tags ?? ''}`;
   if (kind === 'person') {
     if (ABOUT_NOT_OF.test(text)) s -= 70; // below even the name search
     else if (PERSON_HINT.test(text)) s += 8;
