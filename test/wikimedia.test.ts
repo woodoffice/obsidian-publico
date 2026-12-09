@@ -88,3 +88,11 @@ void test('auto search skips the name search when the note already matched, and 
   assert.equal(res.searched, false, 'typing the title is not a new query, and three matches are enough');
   assert.ok(urls.some((u) => u.host === 'en.wikipedia.org' && u.searchParams.get('pilicense') === 'any'));
 });
+
+void test('credits are cleaned of footnote marks, links and clock times', async () => {
+  const { cleanDate } = await import('../src/providers/wikimedia.ts');
+  assert.equal(plainText('Anni Albers, [1]'), 'Anni Albers');
+  assert.equal(plainText('J R, https://www.flickr.com/photos/1/2/'), 'J R');
+  assert.equal(cleanDate('2008-01-02 16:24:49'), '2008-01-02');
+  assert.equal(cleanDate('about 1900'), 'about 1900');
+});

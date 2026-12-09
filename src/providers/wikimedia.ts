@@ -28,9 +28,18 @@ export function plainText(html: string, max = 240): string {
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]*>/g, '')
     .replace(/&(#?\w+);/g, (m, e: string) => ENTITIES[e] ?? (e.startsWith('#') ? String.fromCharCode(Number(e.slice(1))) : m))
+    .replace(/\[\d+\]/g, '')
+    .replace(/https?:\/\/\S+/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^[\s,;·-]+|[\s,;·-]+$/g, '')
     .trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/** "2008-01-02 16:24:49" → "2008-01-02". Keep free text such as "about 1900". */
+export function cleanDate(text: string): string {
+  const m = text.match(/^(\d{4}-\d{2}-\d{2})[ T]\d/);
+  return m ? m[1] : text;
 }
 
 function meta(ext: Json, key: string): string {
@@ -67,7 +76,7 @@ export function candidateFromCommons(page: unknown, matchedBy: MatchSource, wiki
     mime,
     bytes: Number(info.size) || 0,
     creator: plainText(meta(ext, 'Artist'), 120),
-    date: plainText(meta(ext, 'DateTimeOriginal'), 40),
+    date: cleanDate(plainText(meta(ext, 'DateTimeOriginal'), 40)),
     licence: shortLicence(plainText(rawLicence, 80)),
     licenceClass: licenceClass(plainText(rawLicence, 80)),
     licenceUrl: meta(ext, 'LicenseUrl'),

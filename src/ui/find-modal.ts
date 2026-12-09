@@ -1,60 +1,75 @@
 import { Modal, Notice, type App, type Editor, type TFile } from 'obsidian';
 import { fetchJson } from '../acquire.ts';
-import { admits, LICENCE_LABELS } from '../licence.ts';
+import { admits } from '../licence.ts';
 import type PublicoPlugin from '../main.ts';
 import type { CommitMode } from '../main.ts';
-import { findCandidates, type Stage } from '../providers/wikimedia.ts';
+import { findCandidates } from '../providers/wikimedia.ts';
 import { rank } from '../rank.ts';
 import type { Role } from '../record.ts';
 import type { Candidate, LicenceClass, MatchSource } from '../types.ts';
 
-const FILTERS: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
-const FILTER_LABELS: Partial<Record<LicenceClass, string>> = { nc: 'Non-free' };
+const OPEN: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa'];
+const RESTRICTED: LicenceClass[] = ['nc', 'nd'];
+const COLUMNS = 5;
+const SKELETONS = 10;
 
 const SOURCE: Record<MatchSource, string> = {
   wikidata: 'Wikidata',
   wikipedia: 'Wikipedia',
-  depicts: 'Shows the subject',
-  creator: 'Their work',
+  depicts: 'Commons, depicts subject',
+  creator: 'Commons, made by subject',
   category: 'Commons category',
   search: 'Commons search',
 };
 
-const STAGES: { stage: Stage; label: string }[] = [
-  { stage: 'wikidata', label: 'Wikidata' },
-  { stage: 'wikipedia', label: 'Wikipedia' },
-  { stage: 'depicts', label: 'Depicts' },
-  { stage: 'creator', label: 'Their work' },
-  { stage: 'category', label: 'Commons category' },
-];
+function isRestricted(c: Candidate): boolean {
+  return c.licenceClass === 'restricted' || c.licenceClass === 'nc' || c.licenceClass === 'nd' || c.licenceClass === 'unknown' || c.licenceClass === 'other';
+}
 
-const SKELETONS = 7;
-
+/**
+ * One window, one size. The search field holds the subject; the grid is uniform squares;
+ * the footer says what is selected. Details appear only when an image is opened.
+ */
 export class FindModal extends Modal {
   private found: Candidate[] = [];
+  private list: Candidate[] = [];
   private wikidata = '';
-  private filters: Set<LicenceClass>;
-  private query = '';
   private loading = false;
   private error = '';
-  private notes: string[] = [];
   private searched = false;
-  private stagesDone = new Set<Stage>();
+  private selected = 0;
   private run = 0;
+  private view: 'grid' | 'detail' = 'grid';
   private gridEl!: HTMLElement;
   private footEl!: HTMLElement;
-  private licEl!: HTMLElement;
-  private subjectEl!: HTMLElement;
 
   constructor(app: App, private plugin: PublicoPlugin, private file: TFile, private editor?: Editor) {
     super(app);
-    this.filters = new Set(plugin.settings.licences);
     this.modalEl.addClass('publico-modal');
+    this.scope.register([], 'ArrowRight', () => this.move(1));
+    this.scope.register([], 'ArrowLeft', () => this.move(-1));
+    this.scope.register([], 'ArrowDown', () => this.move(COLUMNS));
+    this.scope.register([], 'ArrowUp', () => this.move(-COLUMNS));
+    this.scope.register([], 'Escape', () => {
+      if (this.view === 'detail') { this.renderGridView(); return false; }
+      this.close();
+      return false;
+    });
+  }
+
+  private get nonFree(): boolean {
+    return this.plugin.settings.licences.includes('nc');
+  }
+
+  private setNonFree(on: boolean): void {
+    const rest = this.plugin.settings.licences.filter((l) => !OPEN.includes(l) && !RESTRICTED.includes(l));
+    this.plugin.settings.licences = [...OPEN, ...(on ? RESTRICTED : []), ...rest];
+    void this.plugin.saveSettings();
   }
 
   onOpen(): void {
-    this.renderShell();
-    void this.search();
+    this.renderGridView();
+    void this.search(this.plugin.subject(this.file).title);
   }
 
   onClose(): void {
@@ -62,204 +77,158 @@ export class FindModal extends Modal {
     this.contentEl.empty();
   }
 
-  private subjectLine(): string {
-    const s = this.plugin.subject(this.file);
-    const qid = s.wikidata || this.wikidata;
-    const lang = s.wikipediaLang || this.plugin.settings.language;
-    return [s.title, qid, `${lang} Wikipedia`].filter(Boolean).join(' · ');
+  private move(delta: number): boolean {
+    if (this.view !== 'grid' || this.list.length === 0) return true;
+    if (document.activeElement instanceof HTMLInputElement && Math.abs(delta) === 1) return true;
+    this.selected = Math.max(0, Math.min(this.list.length - 1, this.selected + delta));
+    this.renderGrid();
+    this.gridEl.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+    return false;
   }
 
-  private async search(manual?: string, forceSearch = false): Promise<void> {
+  private async search(text: string, forceSearch = false): Promise<void> {
     const run = ++this.run;
+    const title = this.plugin.subject(this.file).title;
     this.loading = true;
     this.error = '';
     this.found = [];
-    this.notes = [];
-    this.stagesDone = new Set();
+    this.selected = 0;
     this.renderGrid();
     const s = this.plugin.settings;
     try {
       const res = await findCandidates(fetchJson, this.plugin.subject(this.file), {
-        lang: s.language, limit: 30, query: manual,
+        lang: s.language, limit: 30, query: text === title ? undefined : text,
         search: forceSearch ? 'always' : s.searchByDefault ? 'auto' : 'never',
-        onProgress: (stage, found) => {
-          if (run !== this.run) return;
-          this.stagesDone.add(stage);
-          this.found = found;
-          this.renderGrid();
-        },
+        onProgress: (_stage, found) => { if (run === this.run) { this.found = found; this.renderGrid(); } },
       });
       if (run !== this.run) return;
       this.found = res.candidates;
-      this.notes = res.notes;
       this.searched = res.searched;
       if (res.wikidata) this.wikidata = res.wikidata;
     } catch (err) {
       if (run !== this.run) return;
       console.error('Publico', err);
-      this.error = 'Could not reach Wikimedia. Check your connection and try again.';
+      this.error = 'Could not reach Wikimedia.';
     }
     this.loading = false;
     this.renderGrid();
   }
 
-  private renderShell(): void {
+  private renderGridView(): void {
+    this.view = 'grid';
     const el = this.contentEl;
     el.empty();
-    this.setTitle('');
-    const top = el.createDiv('publico-top');
-    top.createSpan({ text: 'Find image', cls: 'publico-h' });
-    this.subjectEl = top.createSpan({ text: this.subjectLine(), cls: 'publico-subject' });
-
-    const q = el.createDiv('publico-q');
-    const input = q.createEl('input', { type: 'text', cls: 'publico-query', attr: { placeholder: 'Search Commons', 'aria-label': 'Search Commons' } });
-    input.value = this.query;
-    q.createEl('kbd', { text: 'Enter' });
+    const input = el.createEl('input', { type: 'text', cls: 'publico-query', attr: { 'aria-label': 'Search', spellcheck: 'false' } });
+    input.value = this.plugin.subject(this.file).title;
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { this.query = input.value.trim(); void this.search(this.query || undefined); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (input.value.trim() && input.value.trim() !== this.lastQuery) { this.lastQuery = input.value.trim(); void this.search(this.lastQuery, true); }
+        else if (this.list[this.selected]) this.renderDetail(this.list[this.selected]);
+      }
+      if (e.key === 'ArrowDown') { e.preventDefault(); input.blur(); this.move(0); }
     });
-    window.setTimeout(() => input.focus(), 0);
-
-    this.licEl = el.createDiv('publico-lic');
-    this.renderLicences();
+    window.setTimeout(() => { input.focus(); input.select(); }, 0);
+    this.lastQuery = input.value;
     this.gridEl = el.createDiv('publico-grid');
     this.footEl = el.createDiv('publico-foot');
+    this.renderGrid();
   }
 
-  private renderLicences(): void {
-    const el = this.licEl;
-    el.empty();
-    el.createSpan({ text: 'Licences', cls: 'publico-lic-label' });
-    for (const lc of FILTERS) {
-      const on = this.filters.has(lc);
-      const b = el.createEl('button', { text: FILTER_LABELS[lc] ?? LICENCE_LABELS[lc], cls: 'publico-toggle' });
-      b.toggleClass('is-on', on);
-      b.setAttr('aria-pressed', String(on));
-      b.addEventListener('click', () => {
-        if (this.filters.has(lc)) this.filters.delete(lc); else this.filters.add(lc);
-        this.plugin.settings.licences = FILTERS.filter((x) => this.filters.has(x));
-        void this.plugin.saveSettings();
-        this.renderLicences();
-        this.renderGrid();
-      });
-    }
-  }
+  private lastQuery = '';
 
   private renderGrid(): void {
-    if (!this.gridEl) return;
+    if (this.view !== 'grid' || !this.gridEl) return;
     const grid = this.gridEl;
     grid.empty();
-    this.subjectEl?.setText(this.subjectLine());
-    const kind = this.plugin.subject(this.file).kind;
-    const { kept, dropped } = rank(this.found, kind);
-    const list = kept.filter((c) => admits([...this.filters], c.licenceClass));
-    const hidden = kept.length - list.length;
+    const { kept } = rank(this.found, this.plugin.subject(this.file).kind);
+    const allowed = this.plugin.settings.licences;
+    this.list = kept.filter((c) => admits(allowed, c.licenceClass));
+    if (this.selected >= this.list.length) this.selected = Math.max(0, this.list.length - 1);
 
-    if (this.error) grid.createDiv({ cls: 'publico-empty', text: this.error });
-    else if (!this.loading && list.length === 0) grid.createDiv({ cls: 'publico-empty', text: hidden ? 'Every match is hidden by the licence filter.' : 'Nothing found. Try a search.' });
-
-    list.forEach((c, i) => this.tile(grid, c, i === 0));
-    if (this.loading) {
-      const n = Math.max(0, SKELETONS - list.length) || 3;
-      for (let i = 0; i < n; i++) {
-        const sk = grid.createDiv('publico-cell is-skeleton');
-        if (list.length === 0 && i === 0) sk.addClass('is-best');
-        sk.createDiv('publico-img');
-        sk.createDiv('publico-line');
-        sk.createDiv('publico-line is-short');
-      }
-    }
-    this.renderFoot(list.length, hidden, dropped);
+    this.list.forEach((c, i) => {
+      const cell = grid.createEl('button', { cls: 'publico-cell' });
+      cell.toggleClass('is-selected', i === this.selected);
+      cell.setAttr('aria-label', `${c.title}, ${c.licence}`);
+      const img = cell.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
+      img.draggable = false;
+      img.addEventListener('load', () => cell.addClass('is-loaded'));
+      if (isRestricted(c)) cell.createSpan({ cls: 'publico-badge', text: 'Non-free' });
+      cell.addEventListener('mouseenter', () => { this.selected = i; this.paintSelection(); this.renderFoot(); });
+      cell.addEventListener('click', () => this.renderDetail(c));
+    });
+    if (this.loading) for (let i = 0; i < Math.max(0, SKELETONS - this.list.length); i++) grid.createDiv('publico-cell is-skeleton');
+    if (!this.loading && this.list.length === 0) grid.createDiv({ cls: 'publico-empty', text: this.error || 'Nothing found.' });
+    this.renderFoot();
   }
 
-  private tile(grid: HTMLElement, c: Candidate, best: boolean): void {
-    const cell = grid.createEl('button', { cls: 'publico-cell' });
-    if (best) cell.addClass('is-best');
-    cell.setAttr('aria-label', `${c.title}, ${c.licence}, ${SOURCE[c.matchedBy]}`);
-    const box = cell.createDiv('publico-img');
-    const img = box.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
-    img.draggable = false;
-    img.addEventListener('load', () => box.addClass('is-loaded'));
-    if (c.width < this.plugin.settings.minWidth) cell.addClass('is-small');
-    cell.createDiv({ cls: 'publico-title', text: c.title });
-    const meta = cell.createDiv('publico-meta');
-    const restricted = c.licenceClass === 'restricted' || c.licenceClass === 'nc' || c.licenceClass === 'unknown';
-    meta.createSpan({ text: c.licence, cls: restricted ? 'publico-warn' : '' });
-    meta.createSpan({ text: ` · ${SOURCE[c.matchedBy]}` });
-    if (best && c.width) meta.createSpan({ text: ` · ${c.width.toLocaleString()} × ${c.height.toLocaleString()}` });
-    cell.addEventListener('click', () => this.renderReview(c));
+  private paintSelection(): void {
+    this.gridEl.querySelectorAll('.publico-cell').forEach((el, i) => el.toggleClass('is-selected', i === this.selected));
   }
 
-  private renderFoot(shown: number, hidden: number, dropped: number): void {
+  private renderFoot(): void {
     const f = this.footEl;
+    if (!f) return;
     f.empty();
-    const status = f.createDiv('publico-status');
-    if (this.loading) {
-      STAGES.forEach((s, i) => {
-        if (i) status.createSpan({ text: ' · ' });
-        status.createSpan({ text: s.label, cls: this.stagesDone.has(s.stage) ? 'is-done' : '' });
-      });
-    } else if (!this.error) {
-      const parts = [`${shown} ${shown === 1 ? 'image' : 'images'}, best match first`];
-      if (hidden) parts.push(`${hidden} hidden by licence`);
-      if (dropped) parts.push(`${dropped} left out as screenshots, logos or too small`);
-      status.createSpan({ text: parts.join(' · ') });
-      if (!this.filters.has('nc')) for (const n of this.notes) status.createDiv({ text: n, cls: 'publico-note' });
-    }
+    const left = f.createDiv('publico-foot-left');
+    const c = this.list[this.selected];
+    if (this.loading) left.setText('Searching…');
+    else if (c) left.setText(`${c.title} · ${c.licence}`);
+    else left.setText(`${this.list.length} images`);
+
+    const right = f.createDiv('publico-foot-right');
+    const toggle = right.createEl('button', { cls: 'publico-key', text: this.nonFree ? 'Non-free on' : 'Non-free off' });
+    toggle.setAttr('aria-pressed', String(this.nonFree));
+    toggle.addEventListener('click', () => { this.setNonFree(!this.nonFree); this.renderGrid(); });
     if (!this.loading && !this.searched) {
-      const a = f.createEl('button', { text: 'Search Commons by name', cls: 'publico-link' });
-      a.addEventListener('click', () => void this.search(this.query || undefined, true));
+      const more = right.createEl('button', { cls: 'publico-key', text: 'Search by name' });
+      more.addEventListener('click', () => void this.search(this.lastQuery, true));
     }
+    right.createSpan({ text: '↵ open' });
+    right.createSpan({ text: 'esc close' });
   }
 
-  private renderReview(c: Candidate): void {
+  private renderDetail(c: Candidate): void {
+    this.view = 'detail';
     const el = this.contentEl;
     el.empty();
-    // Set as cover is the user's explicit choice of a new image, so every image field follows it.
     const replace = new Set<Role>(['cover']);
     let specimen = this.plugin.settings.specimenBlock;
 
-    const top = el.createDiv('publico-top');
-    top.createSpan({ text: c.title, cls: 'publico-h' });
-    const back = top.createEl('button', { text: 'Back to results', cls: 'publico-link' });
-    back.addEventListener('click', () => { this.renderShell(); this.renderGrid(); });
+    const body = el.createDiv('publico-detail');
+    const pic = body.createDiv('publico-detail-img');
+    pic.createEl('img', { attr: { src: c.thumbUrl, alt: c.description || c.title } });
 
-    const split = el.createDiv('publico-review');
-    split.createDiv('publico-img is-loaded').createEl('img', { attr: { src: c.thumbUrl, alt: c.description || c.title } });
-    const side = split.createDiv('publico-side');
+    const side = body.createDiv('publico-detail-side');
     const dl = side.createEl('dl', { cls: 'publico-record' });
-    const row = (k: string, v: string, warn = false) => { if (!v) return; dl.createEl('dt', { text: k }); dl.createEl('dd', { text: v, cls: warn ? 'publico-warn' : '' }); };
+    const row = (k: string, v: string, cls = '') => { if (!v) return; dl.createEl('dt', { text: k }); dl.createEl('dd', { text: v, cls }); };
     row('Title', c.title);
-    row('Creator', [c.creator, c.date].filter(Boolean).join(', '));
-    row('Licence', c.licence + (c.attributionRequired ? ', attribution required' : ''), c.licenceClass === 'restricted' || c.licenceClass === 'nc');
-    row('Source', c.institution || (c.provider === 'wikipedia' ? 'Wikipedia file page' : 'Wikimedia Commons'));
-    row('Size', c.width ? `${c.width.toLocaleString()} × ${c.height.toLocaleString()}` : '');
-    if (c.sourcePage) {
-      dl.createEl('dt', { text: '' });
-      dl.createEl('dd').createEl('a', { text: 'Open file page', href: c.sourcePage });
-    }
+    row('Creator', c.creator);
+    row('Date', c.date);
+    row('Licence', c.licence, isRestricted(c) ? 'publico-warn' : '');
+    row('Size', c.width ? `${c.width} × ${c.height}` : '');
+    dl.createEl('dt', { text: 'Source' });
+    const src = dl.createEl('dd');
+    if (c.sourcePage) src.createEl('a', { text: SOURCE[c.matchedBy], href: c.sourcePage });
+    else src.setText(SOURCE[c.matchedBy]);
 
-    const changes = side.createDiv('publico-changes');
-    const draw = () => {
-      changes.empty();
-      for (const ch of this.plugin.plan(this.file, c, '…', { replace, wikidata: this.wikidata })) {
-        const line = changes.createDiv({ cls: ch.action === 'keep' ? 'is-keep' : '' });
-        line.createSpan({ text: ch.property });
-        const value = ch.role === 'cover' ? `new file in ${this.plugin.settings.assetFolder || 'attachments'}` : ch.action === 'keep' ? 'kept' : ch.proposed;
-        line.createSpan({ text: value });
-      }
-    };
-    draw();
+    const changes = this.plugin.plan(this.file, c, '…', { replace, wikidata: this.wikidata });
+    const writes = changes.filter((ch) => ch.action !== 'keep');
+    const det = side.createEl('details', { cls: 'publico-changes' });
+    det.createEl('summary', { text: `Writes ${writes.length} properties` });
+    const ul = det.createDiv();
+    for (const ch of writes) {
+      const line = ul.createDiv();
+      line.createSpan({ text: ch.property });
+      line.createSpan({ text: ch.role === 'cover' ? 'new file' : ch.proposed });
+    }
 
     const opt = side.createEl('label', { cls: 'publico-opt' });
     const box = opt.createEl('input', { type: 'checkbox' });
     box.checked = specimen;
     box.addEventListener('change', () => { specimen = box.checked; });
-    const where = this.plugin.settings.specimenPosition === 'top' ? 'under the properties' : 'at the end';
-    opt.createSpan({ text: `Show in note ${where}, tagged ^specimen` });
+    opt.createSpan({ text: 'Show in note' });
 
-    const act = side.createDiv('publico-act');
-    const quiet = act.createDiv();
     const go = async (mode: CommitMode) => {
       this.close();
       try {
@@ -269,8 +238,14 @@ export class FindModal extends Modal {
         new Notice('Publico could not save the image.');
       }
     };
-    quiet.createEl('button', { text: 'Download only', cls: 'publico-link' }).addEventListener('click', () => void go('download'));
-    if (this.editor) quiet.createEl('button', { text: 'Insert at cursor', cls: 'publico-link' }).addEventListener('click', () => void go('inline'));
-    act.createEl('button', { text: 'Set as cover', cls: 'publico-primary' }).addEventListener('click', () => void go('cover'));
+
+    const f = el.createDiv('publico-foot');
+    const back = f.createEl('button', { cls: 'publico-key', text: 'Back' });
+    back.addEventListener('click', () => this.renderGridView());
+    const right = f.createDiv('publico-foot-right');
+    right.createEl('button', { cls: 'publico-key', text: 'Download only' }).addEventListener('click', () => void go('download'));
+    const primary = right.createEl('button', { cls: 'publico-primary', text: 'Set as cover ↵' });
+    primary.addEventListener('click', () => void go('cover'));
+    window.setTimeout(() => primary.focus(), 0);
   }
 }
