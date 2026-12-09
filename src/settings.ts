@@ -1,3 +1,4 @@
+import { admits } from './licence.ts';
 import type { LicenceClass } from './types.ts';
 import { ROLES, type Mapping, type Role } from './record.ts';
 
@@ -51,7 +52,7 @@ export const PRESETS: Record<PresetName, Mapping> = {
 };
 
 export const OPEN_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa'];
-const ALL_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd', 'other', 'unknown'];
+const ALL_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd', 'restricted', 'other', 'unknown'];
 
 export const DEFAULT_SETTINGS: PublicoSettings = {
   preset: 'generic',
@@ -108,5 +109,5 @@ export function applyPreset(s: PublicoSettings, preset: PresetName): PublicoSett
 }
 
 export function allowed(s: PublicoSettings, licence: LicenceClass, width: number): boolean {
-  return s.licences.includes(licence) && width >= s.minWidth;
+  return admits(s.licences, licence) && width >= s.minWidth;
 }

@@ -32,3 +32,4 @@
 .publico-section:first-child { padding-top: 0; }
 .publico-info { display: grid; gap: 2px; }
 .publico-note { color: var(--text-warning); }
+.publico-tile.is-restricted .publico-tag { color: var(--text-warning); }

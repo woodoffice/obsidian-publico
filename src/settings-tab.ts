@@ -29,7 +29,7 @@ export class PublicoSettingTab extends PluginSettingTab {
       { name: 'Not cleared value', desc: 'Written to commercial use with every new image. Publico never clears rights.', control: { type: 'text', key: 'notClearedValue' }, visible: () => s().mapping.commercialUse.enabled },
       {
         type: 'group', heading: 'Licences shown',
-        items: LICENCES.map((lc): SettingGroupItem => ({ name: LICENCE_LABELS[lc], control: { type: 'toggle', key: `lic.${lc}` } })),
+        items: LICENCES.map((lc): SettingGroupItem => ({ name: lc === 'nc' ? 'Non-commercial and non-free' : LICENCE_LABELS[lc], desc: lc === 'nc' ? 'Also shows fair-use and unknown-licence images, such as many Wikipedia portraits. For private study only.' : undefined, control: { type: 'toggle', key: `lic.${lc}` } })),
       },
       {
         type: 'group', heading: 'Matching',

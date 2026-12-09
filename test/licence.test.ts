@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { licenceClass, shortLicence } from '../src/licence.ts';
+import { admits, licenceClass, shortLicence } from '../src/licence.ts';
 import { assetName, extensionFor, slugify } from '../src/naming.ts';
 import { linkText, parseQid, parseWikipediaUrl, subjectFrom } from '../src/subject.ts';
 import { normalizeSettings, PRESETS } from '../src/settings.ts';
@@ -15,7 +15,8 @@ void test('licences normalise to short forms and classes', () => {
     ['PD-old-100', 'Public domain', 'pd'],
     ['CC BY-NC-SA 4.0', 'CC BY-NC-SA 4.0', 'nc'],
     ['CC BY-ND 2.0', 'CC BY-ND 2.0', 'nd'],
-    ['Fair use', 'Fair use', 'other'],
+    ['Fair use', 'Non-free', 'restricted'],
+    ['Some odd terms', 'Some odd terms', 'other'],
     ['', 'unverified', 'unknown'],
   ];
   for (const [raw, short, cls] of cases) {
@@ -50,4 +51,11 @@ void test('settings recover from bad data and the Atlas preset maps Atlas proper
   assert.deepEqual(s.mapping.cover, PRESETS.atlas.cover);
   assert.equal(s.mapping.imageLicense.property, 'image license');
   assert.equal(normalizeSettings(undefined).preset, 'generic');
+});
+
+void test('non-commercial admits restricted images, open filters do not', () => {
+  assert.ok(!admits(['pd', 'cc0', 'by', 'by-sa'], 'restricted'));
+  assert.ok(admits(['pd', 'nc'], 'restricted'));
+  assert.ok(admits(['nc'], 'unknown'));
+  assert.ok(!admits(['nc'], 'nd'));
 });

@@ -1,6 +1,6 @@
 import { Modal, Notice, Setting, type App, type Editor, type TFile } from 'obsidian';
 import { fetchJson } from '../acquire.ts';
-import { LICENCE_LABELS } from '../licence.ts';
+import { admits, LICENCE_LABELS } from '../licence.ts';
 import type PublicoPlugin from '../main.ts';
 import type { CommitMode } from '../main.ts';
 import { findCandidates } from '../providers/wikimedia.ts';
@@ -43,7 +43,7 @@ export class FindModal extends Modal {
   }
 
   private visible(): Candidate[] {
-    return this.candidates.filter((c) => this.filters.has(c.licenceClass));
+    return this.candidates.filter((c) => admits([...this.filters], c.licenceClass));
   }
 
   private async search(manual?: string): Promise<void> {
@@ -79,7 +79,7 @@ export class FindModal extends Modal {
     const chips = el.createDiv('publico-chips');
     for (const lc of FILTERS) {
       const on = this.filters.has(lc);
-      const chip = chips.createEl('button', { text: LICENCE_LABELS[lc], cls: 'publico-chip' });
+      const chip = chips.createEl('button', { text: lc === 'nc' ? 'Non-commercial and non-free' : LICENCE_LABELS[lc], cls: 'publico-chip' });
       chip.toggleClass('is-on', on);
       chip.setAttr('aria-pressed', String(on));
       chip.setAttr('aria-label', `${LICENCE_LABELS[lc]}: ${on ? 'shown' : 'hidden'}`);
@@ -107,6 +107,7 @@ export class FindModal extends Modal {
       meta.createSpan({ text: c.title, cls: 'publico-tile-title' });
       meta.createSpan({ text: c.licence, cls: 'publico-tag' });
       if (c.width < this.plugin.settings.minWidth) tile.addClass('is-small');
+      if (c.licenceClass === 'restricted' || c.licenceClass === 'nc') tile.addClass('is-restricted');
       tile.addEventListener('click', () => this.renderReview(c));
     }
     const hidden = this.candidates.length - list.length;

@@ -88,10 +88,10 @@ function pagesOf(response: unknown): unknown[] {
 
 const INFO_PARAMS = { prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: String(THUMB_WIDTH), iiextmetadatafilter: 'LicenseShortName|License|LicenseUrl|Artist|Credit|DateTimeOriginal|ObjectName|AttributionRequired|ImageDescription' };
 
-export async function commonsFiles(get: Fetcher, names: string[], matchedBy: MatchSource, wikidata = ''): Promise<Candidate[]> {
+export async function commonsFiles(get: Fetcher, names: string[], matchedBy: MatchSource, wikidata = '', api = COMMONS_API): Promise<Candidate[]> {
   if (names.length === 0) return [];
   const titles = names.map(fileTitle).join('|');
-  const res = await get(query(COMMONS_API, { action: 'query', titles, ...INFO_PARAMS }));
+  const res = await get(query(api, { action: 'query', titles, ...INFO_PARAMS }));
   return pagesOf(res).map((p) => candidateFromCommons(p, matchedBy, wikidata)).filter((c): c is Candidate => c !== null);
 }
 
@@ -168,8 +168,20 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
   const item = qid ? await safe(wikidataItem(get, qid), { images: [], category: '' }) : { images: [], category: '' };
   add(await safe(commonsFiles(get, item.images, 'wikidata', qid), []));
   if (page.image) {
-    const lead = await safe(commonsFiles(get, [page.image], 'wikipedia', qid), []);
-    if (lead.length === 0) notes.push('The Wikipedia image is not on Commons, so it is probably not openly licensed. It is left out.');
+    let lead = await safe(commonsFiles(get, [page.image], 'wikipedia', qid), []);
+    if (lead.length === 0) {
+      // Not on Commons: a file uploaded to Wikipedia itself, usually under fair use. Read its own terms.
+      const wpApi = `https://${subject.wikipediaLang || opts.lang || 'en'}.wikipedia.org/w/api.php`;
+      lead = (await safe(commonsFiles(get, [page.image], 'wikipedia', qid, wpApi), [])).map((c) => ({
+        ...c,
+        provider: 'wikipedia',
+        licence: c.licenceClass === 'unknown' ? 'Non-free' : c.licence,
+        licenceClass: c.licenceClass === 'unknown' ? 'restricted' as const : c.licenceClass,
+      }));
+      if (lead.some((c) => c.licenceClass === 'restricted' || c.licenceClass === 'other')) {
+        notes.push('The Wikipedia image is non-free. Turn on Non-commercial and non-free to see it.');
+      }
+    }
     add(lead);
   }
   if (deep && qid) {

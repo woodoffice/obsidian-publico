@@ -1,4 +1,4 @@
-export type LicenceClass = 'pd' | 'cc0' | 'by' | 'by-sa' | 'nc' | 'nd' | 'other' | 'unknown';
+export type LicenceClass = 'pd' | 'cc0' | 'by' | 'by-sa' | 'nc' | 'nd' | 'restricted' | 'other' | 'unknown';
 
 export type MatchSource = 'wikidata' | 'wikipedia' | 'depicts' | 'creator' | 'category' | 'search';
 

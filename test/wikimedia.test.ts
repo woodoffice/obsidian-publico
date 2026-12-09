@@ -38,6 +38,7 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
     const u = new URL(url);
     const p = u.searchParams;
     if (u.host === 'www.wikidata.org') return { claims: { P18: [{ mainsnak: { datavalue: { value: 'Wd.jpg' } } }], P373: [{ mainsnak: { datavalue: { value: 'Anni Albers' } } }] } };
+    if (u.host.endsWith('wikipedia.org') && p.get('prop') === 'imageinfo') return { query: { pages: [page('File:Fairuse.jpg', 'Fair use')] } };
     if (u.host.endsWith('wikipedia.org')) return { query: { pages: [{ title: 'Anni Albers', pageimage: 'Fairuse.jpg', pageprops: { wikibase_item: 'Q7' } }] } };
     const search = p.get('gsrsearch') ?? '';
     if (search.startsWith('haswbstatement:P180=Q7')) return { query: { pages: [page('File:Portrait.jpg', 'CC BY 2.0')] } };
@@ -51,8 +52,11 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
   };
   const res = await findCandidates(get, { title: 'Anni Albers', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: true });
   assert.equal(res.wikidata, 'Q7', 'QID learned from the Wikipedia article');
-  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Portrait.jpg', 'File:Weaving.jpg', 'File:Cat.jpg', 'File:S1.jpg', 'File:S2.jpg']);
-  assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'depicts', 'creator', 'category', 'search', 'search']);
+  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg', 'File:Portrait.jpg', 'File:Weaving.jpg', 'File:Cat.jpg', 'File:S1.jpg', 'File:S2.jpg']);
+  assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'wikipedia', 'depicts', 'creator', 'category', 'search', 'search']);
+  const fair = res.candidates[1];
+  assert.equal(fair.licence, 'Non-free');
+  assert.equal(fair.licenceClass, 'restricted');
   assert.equal(res.notes.length, 1);
 
   const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: false, deep: false });
