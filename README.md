@@ -25,7 +25,7 @@ With **Set as cover**, Publico writes the cover and its record: image source, im
 
 ## Sources
 
-Wikidata (image, P18), the lead image of the Wikipedia article and Wikimedia Commons search. Lead images that are not on Commons, such as fair-use uploads, are skipped. Only public domain, CC0, CC BY and CC BY-SA are shown by default.
+Wikidata (image, P18), the lead image of the Wikipedia article and Wikimedia Commons search. Lead images that are not on Commons, such as fair-use uploads, are skipped. Public domain, CC0, CC BY, CC BY-SA and non-commercial or non-free images are shown by default; the last group is useful for private study, and each image keeps its real licence. Turn any group off with the pills in Find image. Publico remembers your choice.
 
 Only the note's title, its makers, its Wikidata ID or Wikipedia link, or what you type, are sent to Wikimedia. Nothing else leaves your vault.
 

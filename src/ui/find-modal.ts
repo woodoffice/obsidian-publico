@@ -5,7 +5,6 @@ import type PublicoPlugin from '../main.ts';
 import type { CommitMode } from '../main.ts';
 import { findCandidates } from '../providers/wikimedia.ts';
 import type { Role } from '../record.ts';
-import { OPEN_LICENCES } from '../settings.ts';
 import type { Candidate, LicenceClass, MatchSource } from '../types.ts';
 
 const FILTERS: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
@@ -30,7 +29,7 @@ export class FindModal extends Modal {
 
   constructor(app: App, private plugin: PublicoPlugin, private file: TFile, private editor?: Editor) {
     super(app);
-    this.filters = new Set(plugin.settings.licences.length ? plugin.settings.licences : OPEN_LICENCES);
+    this.filters = new Set(plugin.settings.licences);
     this.modalEl.addClass('publico-modal');
   }
 
@@ -87,6 +86,9 @@ export class FindModal extends Modal {
       chip.setAttr('aria-label', `${LICENCE_LABELS[lc]}: ${on ? 'shown' : 'hidden'}`);
       chip.addEventListener('click', () => {
         if (this.filters.has(lc)) this.filters.delete(lc); else this.filters.add(lc);
+        // The pills are the setting: remember them for next time.
+        this.plugin.settings.licences = FILTERS.filter((x) => this.filters.has(x));
+        void this.plugin.saveSettings();
         this.renderGrid();
       });
     }

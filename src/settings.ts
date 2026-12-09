@@ -54,13 +54,15 @@ export const PRESETS: Record<PresetName, Mapping> = {
 };
 
 export const OPEN_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa'];
+/** Shown by default: open licences plus non-commercial and non-free, which are useful for private study. Each keeps its true licence and commercial use stays not-cleared. */
+export const DEFAULT_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc'];
 const ALL_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd', 'restricted', 'other', 'unknown'];
 
 export const DEFAULT_SETTINGS: PublicoSettings = {
   preset: 'generic',
   mapping: PRESETS.generic,
   assetFolder: '',
-  licences: OPEN_LICENCES,
+  licences: DEFAULT_LICENCES,
   minWidth: 800,
   language: 'en',
   searchByDefault: true,
@@ -88,7 +90,7 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
       enabled: typeof r.enabled === 'boolean' ? r.enabled : base[role].enabled,
     };
   }
-  const licences = Array.isArray(d.licences) ? d.licences.filter((l): l is LicenceClass => ALL_LICENCES.includes(l as LicenceClass)) : OPEN_LICENCES;
+  const licences = Array.isArray(d.licences) ? d.licences.filter((l): l is LicenceClass => ALL_LICENCES.includes(l as LicenceClass)) : DEFAULT_LICENCES;
   const minWidth = typeof d.minWidth === 'number' && Number.isFinite(d.minWidth) ? Math.min(6000, Math.max(0, Math.round(d.minWidth))) : DEFAULT_SETTINGS.minWidth;
   const language = clean(d.language, 'en', 12).toLowerCase();
   return {
