@@ -1,0 +1,132 @@
+import { MarkdownView, Notice, Plugin, TFile, type Editor } from 'obsidian';
+import { acquire, existingAssetFor, fetchJson, trashIfUnused } from './acquire.ts';
+import { findCandidates } from './providers/wikimedia.ts';
+import { applyChanges, planChanges, proposedValues, restore, specimenBlock, type Change, type Role } from './record.ts';
+import { allowed, DEFAULT_SETTINGS, normalizeSettings, type PublicoSettings } from './settings.ts';
+import { PublicoSettingTab } from './settings-tab.ts';
+import { subjectFrom } from './subject.ts';
+import type { Candidate } from './types.ts';
+import { FindModal } from './ui/find-modal.ts';
+
+export type CommitMode = 'cover' | 'inline' | 'download';
+
+export interface CommitOptions {
+  mode: CommitMode;
+  replace: ReadonlySet<Role>;
+  specimen: boolean;
+  wikidata: string;
+  editor?: Editor;
+}
+
+interface UndoRecord { file: TFile; previous: Record<string, unknown>; appended: string; asset: string; created: boolean }
+
+export default class PublicoPlugin extends Plugin {
+  settings: PublicoSettings = DEFAULT_SETTINGS;
+
+  async onload(): Promise<void> {
+    this.settings = normalizeSettings(await this.loadData());
+    this.addCommand({ id: 'quick-grab', name: 'Quick grab image for this note', checkCallback: (checking) => this.withNote(checking, (f) => void this.quickGrab(f)) });
+    this.addCommand({ id: 'find', name: 'Find image for this note', checkCallback: (checking) => this.withNote(checking, (f) => this.openFind(f)) });
+    this.addSettingTab(new PublicoSettingTab(this.app, this));
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  private withNote(checking: boolean, run: (file: TFile) => void): boolean {
+    const file = this.app.workspace.getActiveFile();
+    if (!file || file.extension !== 'md') return false;
+    if (!checking) run(file);
+    return true;
+  }
+
+  private frontmatter(file: TFile): Record<string, unknown> | undefined {
+    return this.app.metadataCache.getFileCache(file)?.frontmatter;
+  }
+
+  subject(file: TFile) {
+    return subjectFrom(file.basename, this.frontmatter(file), this.settings.mapping.wikidata.property);
+  }
+
+  editorFor(file: TFile): Editor | undefined {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    return view?.file?.path === file.path ? view.editor : undefined;
+  }
+
+  openFind(file: TFile): void {
+    new FindModal(this.app, this, file, this.editorFor(file)).open();
+  }
+
+  /** Fast path: take the strongest open-licence match from the note's own Wikidata or Wikipedia link. Never searches, never replaces. */
+  async quickGrab(file: TFile): Promise<void> {
+    const cover = this.settings.mapping.cover;
+    if (cover.enabled && this.frontmatter(file)?.[cover.property]) {
+      new Notice('This note already has a cover. Run find image to choose another.');
+      return;
+    }
+    const notice = new Notice('Looking for an image…', 0);
+    try {
+      const { candidates, wikidata } = await findCandidates(fetchJson, this.subject(file), { lang: this.settings.language, limit: 0, search: false });
+      const best = candidates.find((c) => allowed(this.settings, c.licenceClass, c.width));
+      notice.hide();
+      if (!best) {
+        new Notice('No confident match. Opening find image.');
+        this.openFind(file);
+        return;
+      }
+      await this.commit(file, best, { mode: 'cover', replace: new Set(), specimen: this.settings.specimenBlock, wikidata });
+    } catch (err) {
+      notice.hide();
+      console.error('Publico', err);
+      new Notice('Publico could not reach Wikimedia. Check your connection and try again.');
+    }
+  }
+
+  plan(file: TFile, c: Candidate, assetPath: string | null, opts: Pick<CommitOptions, 'replace' | 'wikidata'>): Change[] {
+    const values = proposedValues({ ...c, wikidata: this.settings.fillWikidata ? (c.wikidata || opts.wikidata) : '' }, assetPath, this.settings.notClearedValue);
+    return planChanges(this.frontmatter(file), this.settings.mapping, values, opts.replace);
+  }
+
+  async commit(file: TFile, c: Candidate, opts: CommitOptions): Promise<void> {
+    const cover = this.settings.mapping.cover;
+    if (opts.mode === 'cover' && !opts.replace.has('cover') && cover.enabled && this.frontmatter(file)?.[cover.property]) {
+      new Notice('This note already has a cover. Nothing was changed.');
+      return;
+    }
+    const reused = existingAssetFor(this.app, this.settings.mapping.imageSource.property, this.settings.mapping.cover.property, c.sourcePage);
+    const asset = reused ? { path: reused, created: false } : await acquire(this.app, c, this.settings.assetFolder, file.path);
+    const undo: UndoRecord = { file, previous: {}, appended: '', asset: asset.path, created: asset.created };
+
+    if (opts.mode === 'cover') {
+      const changes = this.plan(file, c, asset.path, opts);
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => { undo.previous = applyChanges(fm, changes); });
+      if (opts.specimen) {
+        const body = await this.app.vault.read(file);
+        if (!/\^specimen\b/.test(body)) {
+          undo.appended = `\n\n${specimenBlock(asset.path, c, this.settings.notClearedValue)}\n`;
+          await this.app.vault.process(file, (text) => text.replace(/\s*$/, '') + undo.appended);
+        }
+      }
+    } else if (opts.mode === 'inline' && opts.editor) {
+      opts.editor.replaceSelection(`![[${asset.path}]]\n*${c.creator || c.title}. ${c.licence}.*\n`);
+    }
+
+    const label = opts.mode === 'download' ? `Saved ${asset.path}` : `Added ${c.title}${reused ? ' (reused existing file)' : ''}`;
+    const frag = createFragment((f) => {
+      f.createSpan({ text: `${label}. ` });
+      if (opts.mode === 'cover') {
+        const btn = f.createEl('button', { text: 'Undo', cls: 'publico-undo' });
+        btn.addEventListener('click', () => void this.undo(undo));
+      }
+    });
+    new Notice(frag, 8000);
+  }
+
+  private async undo(u: UndoRecord): Promise<void> {
+    await this.app.fileManager.processFrontMatter(u.file, (fm: Record<string, unknown>) => restore(fm, u.previous));
+    if (u.appended) await this.app.vault.process(u.file, (text) => text.endsWith(u.appended) ? text.slice(0, -u.appended.length) + '\n' : text);
+    if (u.created) window.setTimeout(() => void trashIfUnused(this.app, u.asset), 500);
+    new Notice('Undone.');
+  }
+}

@@ -1,0 +1,112 @@
+import type { LicenceClass } from './types.ts';
+import { ROLES, type Mapping, type Role } from './record.ts';
+
+export type PresetName = 'atlas' | 'generic';
+
+export interface PublicoSettings {
+  preset: PresetName;
+  mapping: Mapping;
+  assetFolder: string;
+  licences: LicenceClass[];
+  minWidth: number;
+  language: string;
+  searchByDefault: boolean;
+  fillWikidata: boolean;
+  specimenBlock: boolean;
+  notClearedValue: string;
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  cover: 'Cover image',
+  imageStatus: 'Image status',
+  imageSource: 'Image source',
+  imageLicense: 'Image licence',
+  credit: 'Credit',
+  artworkRights: 'Artwork rights',
+  commercialUse: 'Commercial use',
+  wikidata: 'Wikidata ID',
+};
+
+export const PRESETS: Record<PresetName, Mapping> = {
+  atlas: {
+    cover: { property: 'cover', enabled: true },
+    imageStatus: { property: 'image status', enabled: true },
+    imageSource: { property: 'image source', enabled: true },
+    imageLicense: { property: 'image license', enabled: true },
+    credit: { property: 'credit', enabled: true },
+    artworkRights: { property: 'artwork rights', enabled: true },
+    commercialUse: { property: 'commercial use', enabled: true },
+    wikidata: { property: 'wikidata', enabled: true },
+  },
+  generic: {
+    cover: { property: 'cover', enabled: true },
+    imageStatus: { property: 'image status', enabled: false },
+    imageSource: { property: 'image source', enabled: true },
+    imageLicense: { property: 'image license', enabled: true },
+    credit: { property: 'credit', enabled: true },
+    artworkRights: { property: 'artwork rights', enabled: false },
+    commercialUse: { property: 'commercial use', enabled: false },
+    wikidata: { property: 'wikidata', enabled: false },
+  },
+};
+
+export const OPEN_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa'];
+const ALL_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd', 'other', 'unknown'];
+
+export const DEFAULT_SETTINGS: PublicoSettings = {
+  preset: 'generic',
+  mapping: PRESETS.generic,
+  assetFolder: '',
+  licences: OPEN_LICENCES,
+  minWidth: 800,
+  language: 'en',
+  searchByDefault: true,
+  fillWikidata: true,
+  specimenBlock: false,
+  notClearedValue: 'not-cleared',
+};
+
+function clean(value: unknown, fallback: string, max = 100): string {
+  return typeof value === 'string' ? value.replace(/[\n\r\t]/g, ' ').trim().slice(0, max) : fallback;
+}
+
+export function normalizeSettings(raw: unknown): PublicoSettings {
+  const d = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const preset: PresetName = d.preset === 'atlas' ? 'atlas' : 'generic';
+  const base = PRESETS[preset];
+  const rawMap = d.mapping && typeof d.mapping === 'object' ? d.mapping as Record<string, unknown> : {};
+  const mapping = {} as Mapping;
+  for (const role of ROLES) {
+    const r = rawMap[role] && typeof rawMap[role] === 'object' ? rawMap[role] as Record<string, unknown> : {};
+    mapping[role] = {
+      property: clean(r.property, base[role].property, 60) || base[role].property,
+      enabled: typeof r.enabled === 'boolean' ? r.enabled : base[role].enabled,
+    };
+  }
+  const licences = Array.isArray(d.licences) ? d.licences.filter((l): l is LicenceClass => ALL_LICENCES.includes(l as LicenceClass)) : OPEN_LICENCES;
+  const minWidth = typeof d.minWidth === 'number' && Number.isFinite(d.minWidth) ? Math.min(6000, Math.max(0, Math.round(d.minWidth))) : DEFAULT_SETTINGS.minWidth;
+  const language = clean(d.language, 'en', 12).toLowerCase();
+  return {
+    preset,
+    mapping,
+    assetFolder: clean(d.assetFolder, preset === 'atlas' ? '90 Assets' : '', 200).replace(/^\/+|\/+$/g, ''),
+    licences,
+    minWidth,
+    language: /^[a-z-]{2,12}$/.test(language) ? language : 'en',
+    searchByDefault: typeof d.searchByDefault === 'boolean' ? d.searchByDefault : true,
+    fillWikidata: typeof d.fillWikidata === 'boolean' ? d.fillWikidata : true,
+    specimenBlock: typeof d.specimenBlock === 'boolean' ? d.specimenBlock : DEFAULT_SETTINGS.specimenBlock,
+    notClearedValue: clean(d.notClearedValue, 'not-cleared', 40) || 'not-cleared',
+  };
+}
+
+/** Switching preset replaces the mapping and the asset folder, nothing else. */
+export function applyPreset(s: PublicoSettings, preset: PresetName): PublicoSettings {
+  const mapping = {} as Mapping;
+  for (const role of ROLES) mapping[role] = { ...PRESETS[preset][role] };
+  return { ...s, preset, mapping, assetFolder: preset === 'atlas' ? '90 Assets' : '', specimenBlock: preset === 'atlas' };
+}
+
+export function allowed(s: PublicoSettings, licence: LicenceClass, width: number): boolean {
+  return s.licences.includes(licence) && width >= s.minWidth;
+}

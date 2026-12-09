@@ -1,0 +1,74 @@
+import { PluginSettingTab, type App, type SettingDefinitionItem, type SettingGroupItem } from 'obsidian';
+import { LICENCE_LABELS } from './licence.ts';
+import type PublicoPlugin from './main.ts';
+import { ROLES, type Role } from './record.ts';
+import { applyPreset, normalizeSettings, ROLE_LABELS, type PresetName } from './settings.ts';
+import type { LicenceClass } from './types.ts';
+
+const LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
+
+/** Nested values use flat keys: on.<role>, prop.<role>, lic.<class>. */
+export class PublicoSettingTab extends PluginSettingTab {
+  constructor(app: App, private readonly plugin: PublicoPlugin) {
+    super(app, plugin);
+  }
+
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const s = () => this.plugin.settings;
+    return [
+      { name: 'Preset', desc: 'Sets the property names and image folder. Choose Atlas for the Atlas vault conventions.', control: { type: 'dropdown', key: 'preset', options: { generic: 'Generic', atlas: 'Atlas' } } },
+      { name: 'Image folder', desc: 'Leave empty to use the attachment folder set in Obsidian.', control: { type: 'folder', key: 'assetFolder' } },
+      {
+        type: 'group', heading: 'Properties',
+        items: ROLES.map((role): SettingGroupItem => ({ name: ROLE_LABELS[role], control: { type: 'toggle', key: `on.${role}` } })),
+      },
+      {
+        type: 'group', heading: 'Property names',
+        items: ROLES.map((role): SettingGroupItem => ({ name: ROLE_LABELS[role], control: { type: 'text', key: `prop.${role}` }, visible: () => s().mapping[role].enabled })),
+      },
+      { name: 'Not cleared value', desc: 'Written to commercial use with every new image. Publico never clears rights.', control: { type: 'text', key: 'notClearedValue' }, visible: () => s().mapping.commercialUse.enabled },
+      {
+        type: 'group', heading: 'Licences shown',
+        items: LICENCES.map((lc): SettingGroupItem => ({ name: LICENCE_LABELS[lc], control: { type: 'toggle', key: `lic.${lc}` } })),
+      },
+      {
+        type: 'group', heading: 'Matching',
+        items: [
+          { name: 'Minimum width', desc: 'Quick grab skips smaller images. Find image dims them.', control: { type: 'number', key: 'minWidth', min: 0, max: 6000, step: 100 } },
+          { name: 'Wikipedia language', desc: 'A language code such as en, sv or ja.', control: { type: 'text', key: 'language' } },
+          { name: 'Search Commons in find image', desc: 'Add Commons search results after Wikidata and Wikipedia matches.', control: { type: 'toggle', key: 'searchByDefault' } },
+          { name: 'Fill an empty Wikidata ID', desc: 'Record the Wikidata ID found through the note’s Wikipedia article.', control: { type: 'toggle', key: 'fillWikidata' } },
+          { name: 'Add specimen block', desc: 'Embed the image at the end of the note with its credit and licence, tagged ^specimen.', control: { type: 'toggle', key: 'specimenBlock' } },
+        ],
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    const s = this.plugin.settings;
+    const [kind, rest] = key.split('.') as [string, string | undefined];
+    if (kind === 'on' && rest) return s.mapping[rest as Role].enabled;
+    if (kind === 'prop' && rest) return s.mapping[rest as Role].property;
+    if (kind === 'lic' && rest) return s.licences.includes(rest as LicenceClass);
+    return (s as unknown as Record<string, unknown>)[key];
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    const s = this.plugin.settings;
+    const [kind, rest] = key.split('.') as [string, string | undefined];
+    if (key === 'preset') {
+      this.plugin.settings = applyPreset(s, value as PresetName);
+    } else if (kind === 'on' && rest) {
+      s.mapping[rest as Role].enabled = value === true;
+    } else if (kind === 'prop' && rest) {
+      if (typeof value === 'string' && value.trim()) s.mapping[rest as Role].property = value.trim();
+    } else if (kind === 'lic' && rest) {
+      const lc = rest as LicenceClass;
+      s.licences = value === true ? [...new Set([...s.licences, lc])] : s.licences.filter((x) => x !== lc);
+    } else {
+      this.plugin.settings = normalizeSettings({ ...s, [key]: value });
+    }
+    await this.plugin.saveSettings();
+    if (key === 'preset' || kind === 'on') this.update();
+  }
+}

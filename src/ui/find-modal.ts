@@ -1,0 +1,161 @@
+import { Modal, Notice, Setting, type App, type Editor, type TFile } from 'obsidian';
+import { fetchJson } from '../acquire.ts';
+import { LICENCE_LABELS } from '../licence.ts';
+import type PublicoPlugin from '../main.ts';
+import type { CommitMode } from '../main.ts';
+import { findCandidates } from '../providers/wikimedia.ts';
+import type { Role } from '../record.ts';
+import { OPEN_LICENCES } from '../settings.ts';
+import type { Candidate, LicenceClass } from '../types.ts';
+
+const FILTERS: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
+
+export class FindModal extends Modal {
+  private candidates: Candidate[] = [];
+  private wikidata = '';
+  private filters: Set<LicenceClass>;
+  private query = '';
+  private status = '';
+
+  constructor(app: App, private plugin: PublicoPlugin, private file: TFile, private editor?: Editor) {
+    super(app);
+    this.filters = new Set(plugin.settings.licences.length ? plugin.settings.licences : OPEN_LICENCES);
+    this.modalEl.addClass('publico-modal');
+  }
+
+  onOpen(): void {
+    this.setTitle('Find image');
+    void this.search();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private visible(): Candidate[] {
+    return this.candidates.filter((c) => this.filters.has(c.licenceClass));
+  }
+
+  private async search(manual?: string): Promise<void> {
+    this.status = 'Searching…';
+    this.renderGrid();
+    try {
+      const s = this.plugin.settings;
+      const res = await findCandidates(fetchJson, this.plugin.subject(this.file), { lang: s.language, limit: 30, search: s.searchByDefault, query: manual });
+      this.candidates = res.candidates;
+      if (res.wikidata) this.wikidata = res.wikidata;
+      this.status = '';
+    } catch (err) {
+      console.error('Publico', err);
+      this.status = 'Could not reach Wikimedia. Check your connection and try again.';
+    }
+    this.renderGrid();
+  }
+
+  private renderGrid(): void {
+    const el = this.contentEl;
+    el.empty();
+    const subject = this.plugin.subject(this.file);
+    const bar = el.createDiv('publico-bar');
+    const input = bar.createEl('input', { type: 'search', cls: 'publico-query' });
+    input.placeholder = [subject.title, ...subject.makers.slice(0, 1)].join(' · ');
+    input.value = this.query;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { this.query = input.value; void this.search(input.value); }
+    });
+    window.setTimeout(() => input.focus(), 0);
+
+    const chips = el.createDiv('publico-chips');
+    for (const lc of FILTERS) {
+      const chip = chips.createEl('button', { text: LICENCE_LABELS[lc], cls: 'publico-chip' });
+      chip.toggleClass('is-on', this.filters.has(lc));
+      chip.addEventListener('click', () => {
+        if (this.filters.has(lc)) this.filters.delete(lc); else this.filters.add(lc);
+        this.renderGrid();
+      });
+    }
+
+    const list = this.visible();
+    const grid = el.createDiv('publico-grid');
+    if (this.status) grid.createDiv({ cls: 'publico-empty', text: this.status });
+    else if (list.length === 0) grid.createDiv({ cls: 'publico-empty', text: 'No openly licensed images found. Try another search.' });
+    for (const c of list) {
+      const tile = grid.createEl('button', { cls: 'publico-tile' });
+      tile.setAttr('aria-label', `${c.title}, ${c.licence}`);
+      const img = tile.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
+      img.draggable = false;
+      const meta = tile.createDiv('publico-tile-meta');
+      meta.createSpan({ text: c.title, cls: 'publico-tile-title' });
+      meta.createSpan({ text: c.licence, cls: 'publico-tag' });
+      if (c.width < this.plugin.settings.minWidth) tile.addClass('is-small');
+      tile.addEventListener('click', () => this.renderReview(c));
+    }
+    const hidden = this.candidates.length - list.length;
+    const ft = el.createDiv('publico-footer');
+    const how = this.candidates.some((c) => c.matchedBy === 'wikidata') ? 'matched by Wikidata' : this.candidates.some((c) => c.matchedBy === 'wikipedia') ? 'matched by Wikipedia' : 'search results';
+    ft.createSpan({ text: this.status ? '' : `${list.length} images · ${hidden} hidden by licence filter · ${how}` });
+  }
+
+  private renderReview(c: Candidate): void {
+    const el = this.contentEl;
+    el.empty();
+    this.setTitle('Review image');
+    // Set as cover is the user's explicit choice of a new image, so every image field follows it.
+    const replace = new Set<Role>(['cover']);
+    let specimen = this.plugin.settings.specimenBlock;
+
+    const split = el.createDiv('publico-split');
+    split.createEl('img', { cls: 'publico-preview', attr: { src: c.thumbUrl, alt: c.description || c.title } });
+    const side = split.createDiv('publico-side');
+    const dl = side.createEl('dl', { cls: 'publico-kv' });
+    const row = (k: string, v: string) => { if (!v) return; dl.createEl('dt', { text: k }); dl.createEl('dd', { text: v }); };
+    row('Title', c.title);
+    row('Creator', [c.creator, c.date].filter(Boolean).join(', '));
+    row('Licence', c.licence + (c.attributionRequired ? ' · attribution required' : ''));
+    row('Source', c.institution || 'Wikimedia Commons');
+    row('Size', `${c.width} × ${c.height}${c.bytes ? `, ${(c.bytes / 1e6).toFixed(1)} MB` : ''}`);
+    if (c.sourcePage) {
+      const a = side.createEl('a', { text: 'Open file page', href: c.sourcePage });
+      a.addClass('publico-link');
+    }
+
+    const diff = side.createDiv('publico-diff');
+    const drawDiff = () => {
+      diff.empty();
+      for (const ch of this.plugin.plan(this.file, c, '…', { replace, wikidata: this.wikidata })) {
+        const line = diff.createDiv({ cls: `publico-diff-${ch.action}` });
+        const value = ch.role === 'cover' ? 'local file in ' + (this.plugin.settings.assetFolder || 'attachments') : ch.proposed;
+        if (ch.action === 'keep') {
+          line.setText(`= ${ch.property}: kept`);
+          if (ch.role !== 'commercialUse' && !replace.has('cover')) {
+            const b = line.createEl('button', { text: 'Replace', cls: 'publico-mini' });
+            b.addEventListener('click', () => { replace.add(ch.role); drawDiff(); });
+          }
+        } else {
+          line.setText(`${ch.action === 'replace' ? '~' : '+'} ${ch.property}: ${value}`);
+        }
+      }
+    };
+    drawDiff();
+
+    new Setting(el).setName('Add specimen block').setDesc('Embeds the image at the end of the note with its credit and licence.')
+      .addToggle((t) => t.setValue(specimen).onChange((v) => { specimen = v; }));
+
+    const ft = el.createDiv('publico-footer');
+    const back = ft.createEl('button', { text: 'Back' });
+    back.addEventListener('click', () => { this.setTitle('Find image'); this.renderGrid(); });
+    const actions = ft.createDiv('publico-actions');
+    const go = async (mode: CommitMode) => {
+      this.close();
+      try {
+        await this.plugin.commit(this.file, c, { mode, replace, specimen: mode === 'cover' && specimen, wikidata: this.wikidata, editor: this.editor });
+      } catch (err) {
+        console.error('Publico', err);
+        new Notice('Publico could not save the image.');
+      }
+    };
+    actions.createEl('button', { text: 'Download only' }).addEventListener('click', () => void go('download'));
+    if (this.editor) actions.createEl('button', { text: 'Insert inline' }).addEventListener('click', () => void go('inline'));
+    actions.createEl('button', { text: 'Set as cover', cls: 'mod-cta' }).addEventListener('click', () => void go('cover'));
+  }
+}
