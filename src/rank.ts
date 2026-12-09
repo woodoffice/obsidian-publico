@@ -9,7 +9,9 @@ const PERSON_HINT = /portrait|porträt|photograph of|\bphoto\b|bildnis/i;
 export function junkReason(c: Candidate, minSide = 300): string | null {
   const text = `${c.id} ${c.title} ${c.description}`;
   if (JUNK.test(text)) return 'not a picture of the subject';
-  if (c.width && c.height && Math.min(c.width, c.height) < minSide) return 'too small';
+  // The note's own Wikipedia or Wikidata image is kept however small: non-free portraits are kept low-resolution on purpose.
+  const own = c.matchedBy === 'wikipedia' || c.matchedBy === 'wikidata';
+  if (!own && c.width && c.height && Math.min(c.width, c.height) < minSide) return 'too small';
   if (c.width && c.height) {
     const ratio = c.width / c.height;
     if (ratio > 3.2 || ratio < 0.3) return 'odd shape';

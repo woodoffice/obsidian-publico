@@ -16,6 +16,8 @@ void test('junk is left out: screenshots, logos, flags, tiny and odd shapes', ()
   assert.ok(junkReason(c({ width: 200, height: 150 })));
   assert.ok(junkReason(c({ width: 4000, height: 800 })));
   assert.equal(junkReason(c({ title: 'Anni Albers, Tapestry, 1948' })), null);
+  // A small non-free Wikipedia portrait is still the note's own image.
+  assert.equal(junkReason(c({ matchedBy: 'wikipedia', width: 220, height: 300 })), null);
 });
 
 void test('for a person the portrait leads; for a work the Wikidata image leads', () => {
