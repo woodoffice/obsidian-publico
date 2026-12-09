@@ -1,4 +1,5 @@
 import { admits } from './licence.ts';
+import { KEYED, SOURCE_IDS, SOURCE_INFO, type KeyedSource, type SourceId } from './providers/museums.ts';
 import type { LicenceClass } from './types.ts';
 import { ROLES, type Mapping, type Role } from './record.ts';
 
@@ -17,6 +18,8 @@ export interface PublicoSettings {
   specimenPosition: 'top' | 'end';
   specimenCaption: boolean;
   notClearedValue: string;
+  sources: Record<SourceId, boolean>;
+  keys: Record<KeyedSource, string>;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -72,7 +75,11 @@ export const DEFAULT_SETTINGS: PublicoSettings = {
   specimenPosition: 'top',
   specimenCaption: true,
   notClearedValue: 'not-cleared',
+  sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, !SOURCE_INFO[id].key])) as Record<SourceId, boolean>,
+  keys: { smithsonian: '', europeana: '', harvard: '' },
 };
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {});
 
 function clean(value: unknown, fallback: string, max = 100): string {
   return typeof value === 'string' ? value.replace(/[\n\r\t]/g, ' ').trim().slice(0, max) : fallback;
@@ -107,6 +114,11 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
     specimenPosition: d.specimenPosition === 'end' ? 'end' : 'top',
     specimenCaption: typeof d.specimenCaption === 'boolean' ? d.specimenCaption : preset !== 'atlas',
     notClearedValue: clean(d.notClearedValue, 'not-cleared', 40) || 'not-cleared',
+    sources: Object.fromEntries(SOURCE_IDS.map((id) => {
+      const v = obj(d.sources)[id];
+      return [id, typeof v === 'boolean' ? v : DEFAULT_SETTINGS.sources[id]];
+    })) as Record<SourceId, boolean>,
+    keys: Object.fromEntries(KEYED.map((id) => [id, clean(obj(d.keys)[id], '', 200)])) as Record<KeyedSource, string>,
   };
 }
 

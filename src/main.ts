@@ -1,6 +1,6 @@
 import { MarkdownView, Notice, Plugin, TFile, type Editor } from 'obsidian';
 import { acquire, existingAssetFor, fetchJson, trashIfUnused } from './acquire.ts';
-import { findCandidates } from './providers/wikimedia.ts';
+import { findAll } from './providers/find.ts';
 import { rank } from './rank.ts';
 import { applyChanges, placeSpecimen, planChanges, proposedValues, restore, type Change, type Role } from './record.ts';
 import { allowed, DEFAULT_SETTINGS, normalizeSettings, type PublicoSettings } from './settings.ts';
@@ -69,8 +69,8 @@ export default class PublicoPlugin extends Plugin {
     const notice = new Notice('Looking for an image…', 0);
     try {
       const subject = this.subject(file);
-      const { candidates, wikidata } = await findCandidates(fetchJson, subject, { lang: this.settings.language, limit: 0, search: 'never', deep: false });
-      const best = rank(candidates, subject.kind).kept.find((c) => allowed(this.settings, c.licenceClass, c.width));
+      const { candidates, wikidata, kind } = await findAll(fetchJson, subject, { lang: this.settings.language, limit: 0, search: 'never', deep: false, museums: false, sources: this.settings.sources, keys: this.settings.keys });
+      const best = rank(candidates, kind).kept.find((c) => allowed(this.settings, c.licenceClass, c.width));
       notice.hide();
       if (!best) {
         new Notice('No confident match. Opening find image.');

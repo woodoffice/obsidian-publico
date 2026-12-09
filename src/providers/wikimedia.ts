@@ -1,5 +1,5 @@
 import { licenceClass, shortLicence } from '../licence.ts';
-import type { Candidate, Fetcher, MatchSource, Subject } from '../types.ts';
+import type { Candidate, Fetcher, MatchSource, Pager, Subject } from '../types.ts';
 
 const COMMONS_API = 'https://commons.wikimedia.org/w/api.php';
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
@@ -129,7 +129,8 @@ export async function commonsCategory(get: Fetcher, category: string, limit = 24
 }
 
 /** One Commons listing read a page at a time, for infinite scroll. Shares a seen set so pages never repeat images. */
-export class Pager {
+export class CommonsPager implements Pager {
+  readonly label = 'Wikimedia Commons';
   done = false;
   private cont: Record<string, string> | null = null;
   private get: Fetcher;
@@ -164,11 +165,24 @@ function claimValues(claims: Json, property: string): string[] {
 }
 
 /** Image files (P18) and Commons category (P373) for a Wikidata item. */
-export async function wikidataItem(get: Fetcher, qid: string): Promise<{ images: string[]; category: string }> {
-  if (!/^Q\d+$/.test(qid)) return { images: [], category: '' };
+export interface WikidataItem { images: string[]; category: string; human: boolean; made: boolean; metId: string; aicId: string }
+const NO_ITEM: WikidataItem = { images: [], category: '', human: false, made: false, metId: '', aicId: '' };
+
+/** Image files (P18), Commons category (P373), whether it is a human (P31 = Q5) or a made thing (P170 creator), and museum IDs: the Met (P3634) and the Art Institute of Chicago (P4610). */
+export async function wikidataItem(get: Fetcher, qid: string): Promise<WikidataItem> {
+  if (!/^Q\d+$/.test(qid)) return NO_ITEM;
   const res = await get(query(WIKIDATA_API, { action: 'wbgetclaims', entity: qid }));
   const claims = obj(obj(res).claims);
-  return { images: claimValues(claims, 'P18'), category: claimValues(claims, 'P373')[0] ?? '' };
+  const p31 = obj(claims).P31;
+  const human = Array.isArray(p31) && p31.some((c) => str(obj(obj(obj(obj(c).mainsnak).datavalue).value).id) === 'Q5');
+  return {
+    images: claimValues(claims, 'P18'),
+    category: claimValues(claims, 'P373')[0] ?? '',
+    human,
+    made: Array.isArray(claims.P170) && claims.P170.length > 0,
+    metId: claimValues(claims, 'P3634')[0] ?? '',
+    aicId: claimValues(claims, 'P4610')[0] ?? '',
+  };
 }
 
 /** The lead image and Wikidata ID of a Wikipedia article. Non-free local files are dropped later, because they are not on Commons. */
@@ -188,7 +202,7 @@ export interface FindOptions { lang: string; limit: number; query?: string; sear
 
 export type Stage = 'wikipedia' | 'wikidata' | 'depicts' | 'creator' | 'category' | 'search';
 
-export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean; more: Pager[] }
+export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean; more: Pager[]; item: WikidataItem }
 
 /**
  * Strongest evidence first: the note's Wikidata image, its Wikipedia lead image, then Commons files
@@ -212,7 +226,7 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
   const page = await safe(wikipediaPage(get, subject.wikipediaLang || opts.lang, wpTitle), { image: '', wikidata: '' });
   if (!qid && page.wikidata) qid = page.wikidata;
 
-  const item = qid ? await safe(wikidataItem(get, qid), { images: [], category: '' }) : { images: [], category: '' };
+  const item = qid ? await safe(wikidataItem(get, qid), NO_ITEM) : NO_ITEM;
   add(await safe(commonsFiles(get, item.images, 'wikidata', qid), []));
   done('wikidata');
   if (page.image) {
@@ -233,22 +247,22 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
     add(lead);
   }
   done('wikipedia');
-  const pagers: Pager[] = [];
+  const pagers: CommonsPager[] = [];
   // Pagers mark what they return as seen, so their results go straight in.
-  const firstPage = async (pager: Pager, stage: Stage) => { pagers.push(pager); out.push(...await safe(pager.next(), [])); done(stage); };
+  const firstPage = async (pager: CommonsPager, stage: Stage) => { pagers.push(pager); out.push(...await safe(pager.next(), [])); done(stage); };
   if (deep && qid) {
-    await firstPage(new Pager(get, searchParams(`haswbstatement:P180=${qid}`, opts.limit), 'depicts', seen, qid), 'depicts');
-    if (item.category) await firstPage(new Pager(get, categoryParams(item.category, opts.limit), 'category', seen, qid), 'category');
-    await firstPage(new Pager(get, searchParams(`haswbstatement:P170=${qid}`, opts.limit), 'creator', seen, qid), 'creator');
+    await firstPage(new CommonsPager(get, searchParams(`haswbstatement:P180=${qid}`, opts.limit), 'depicts', seen, qid), 'depicts');
+    if (item.category) await firstPage(new CommonsPager(get, categoryParams(item.category, opts.limit), 'category', seen, qid), 'category');
+    await firstPage(new CommonsPager(get, searchParams(`haswbstatement:P170=${qid}`, opts.limit), 'creator', seen, qid), 'creator');
   }
   let searched = false;
   const text = manual || (opts.search === 'always' || (opts.search === 'auto' && out.length < 3) ? [`"${subject.title}"`, ...subject.makers.slice(0, 1)].join(' ') : '');
   if (text) {
-    const pager = new Pager(get, searchParams(text, opts.limit), 'search', seen);
+    const pager = new CommonsPager(get, searchParams(text, opts.limit), 'search', seen);
     pagers.push(pager);
     out.push(...(manual ? await pager.next() : await safe(pager.next(), [])));
     searched = true;
   }
   if (searched) done('search');
-  return { candidates: out, wikidata: qid, notes, searched, more: pagers.filter((p) => !p.done) };
+  return { candidates: out, wikidata: qid, notes, searched, more: pagers.filter((p) => !p.done), item };
 }

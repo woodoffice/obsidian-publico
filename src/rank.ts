@@ -22,9 +22,11 @@ export function junkReason(c: Candidate, minSide = 300): string | null {
 }
 
 const BASE: Record<SubjectKind, Record<MatchSource, number>> = {
-  person: { wikipedia: 100, wikidata: 96, depicts: 80, category: 60, creator: 45, search: 20 },
-  work: { wikidata: 100, wikipedia: 96, depicts: 85, category: 60, creator: 40, search: 20 },
-  other: { wikidata: 100, wikipedia: 96, depicts: 80, category: 60, creator: 50, search: 20 },
+  // A person's own photos come from Wikimedia and archives; museums mostly hold what they made.
+  person: { wikipedia: 100, wikidata: 96, 'museum-id': 90, depicts: 80, category: 60, archive: 55, creator: 45, museum: 40, openverse: 30, search: 20 },
+  // A work's best image is the museum's own scan, reached through its ID on Wikidata.
+  work: { 'museum-id': 102, wikidata: 100, wikipedia: 96, depicts: 85, museum: 70, category: 60, archive: 45, creator: 40, openverse: 30, search: 20 },
+  other: { 'museum-id': 100, wikidata: 100, wikipedia: 96, depicts: 80, museum: 60, category: 60, archive: 50, creator: 50, openverse: 30, search: 20 },
 };
 
 export function score(c: Candidate, kind: SubjectKind): number {

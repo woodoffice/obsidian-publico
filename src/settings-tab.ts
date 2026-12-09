@@ -4,6 +4,7 @@ import type PublicoPlugin from './main.ts';
 import { ROLES, type Role } from './record.ts';
 import { applyPreset, normalizeSettings, ROLE_LABELS, type PresetName } from './settings.ts';
 import type { LicenceClass } from './types.ts';
+import { SOURCE_IDS, SOURCE_INFO, type KeyedSource, type SourceId } from './providers/museums.ts';
 
 const LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
 
@@ -32,6 +33,18 @@ export class PublicoSettingTab extends PluginSettingTab {
         items: LICENCES.map((lc): SettingGroupItem => ({ name: lc === 'nc' ? 'Non-commercial and non-free' : LICENCE_LABELS[lc], desc: lc === 'nc' ? 'Also shows fair-use and unknown-licence images, such as many Wikipedia portraits. For private study only.' : undefined, control: { type: 'toggle', key: `lic.${lc}` } })),
       },
       {
+        type: 'group', heading: 'Sources',
+        items: [
+          { name: 'Wikimedia', desc: 'Wikidata, Wikipedia and Commons. Always on.', control: { type: 'toggle', key: 'wikimedia', disabled: true } },
+          ...SOURCE_IDS.flatMap((id): SettingGroupItem[] => {
+            const info = SOURCE_INFO[id];
+            const items: SettingGroupItem[] = [{ name: info.name, desc: info.desc, control: { type: 'toggle', key: `src.${id}` } }];
+            if (info.key) items.push({ name: `${info.name} key`, control: { type: 'text', key: `key.${id}` }, visible: () => s().sources[id] });
+            return items;
+          }),
+        ],
+      },
+      {
         type: 'group', heading: 'Matching',
         items: [
           { name: 'Minimum width', desc: 'Quick grab skips smaller images. Find image dims them.', control: { type: 'number', key: 'minWidth', min: 0, max: 6000, step: 100 } },
@@ -52,6 +65,9 @@ export class PublicoSettingTab extends PluginSettingTab {
     if (kind === 'on' && rest) return s.mapping[rest as Role].enabled;
     if (kind === 'prop' && rest) return s.mapping[rest as Role].property;
     if (kind === 'lic' && rest) return s.licences.includes(rest as LicenceClass);
+    if (key === 'wikimedia') return true;
+    if (kind === 'src' && rest) return s.sources[rest as SourceId];
+    if (kind === 'key' && rest) return s.keys[rest as KeyedSource];
     return (s as unknown as Record<string, unknown>)[key];
   }
 
@@ -64,6 +80,12 @@ export class PublicoSettingTab extends PluginSettingTab {
       s.mapping[rest as Role].enabled = value === true;
     } else if (kind === 'prop' && rest) {
       if (typeof value === 'string' && value.trim()) s.mapping[rest as Role].property = value.trim();
+    } else if (key === 'wikimedia') {
+      return;
+    } else if (kind === 'src' && rest) {
+      s.sources[rest as SourceId] = value === true;
+    } else if (kind === 'key' && rest) {
+      s.keys[rest as KeyedSource] = typeof value === 'string' ? value.trim() : '';
     } else if (kind === 'lic' && rest) {
       const lc = rest as LicenceClass;
       s.licences = value === true ? [...new Set([...s.licences, lc])] : s.licences.filter((x) => x !== lc);
@@ -71,6 +93,6 @@ export class PublicoSettingTab extends PluginSettingTab {
       this.plugin.settings = normalizeSettings({ ...s, [key]: value });
     }
     await this.plugin.saveSettings();
-    if (key === 'preset' || key === 'specimenBlock' || kind === 'on') this.update();
+    if (key === 'preset' || key === 'specimenBlock' || kind === 'on' || kind === 'src') this.update();
   }
 }

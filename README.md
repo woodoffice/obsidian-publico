@@ -18,14 +18,18 @@ By WOOD OFFICE.
 
 1. Open a note.
 2. Run **Publico: Quick grab image for this note** to take the strongest match from the note's own Wikidata item or Wikipedia article. It only fills empty properties, and you can undo it.
-3. Run **Publico: Find image for this note** to browse candidates, filter by licence and preview exactly what will be saved.
+3. Run **Publico: Find image for this note** to browse a contact sheet of candidates. Use the arrow keys to move, Enter or click to set the cover (you can undo it), and Space, ⌘Y or ⌘-click to look closer.
 4. Assign shortcuts in **Settings → Hotkeys**. None are assigned by default.
 
 ## Find
 
 Publico starts with what your note already knows: its Wikidata item, its Wikipedia article and its title.
 
-Results come in order of evidence: the Wikidata image, the Wikipedia lead image, Commons files that show the subject or were made by it, and the subject's Commons category. A search of Wikimedia Commons by name runs only when those find little, or when you ask for it. Filter by licence, choose an image and save it to your vault.
+Results come in order of evidence: the Wikidata image, the Wikipedia lead image, a work's own record at the Met or the Art Institute of Chicago (found through Wikidata), Commons files that show the subject, its Commons category, then searches of museums, archives and Commons by name. Scroll for more.
+
+Sources: Wikimedia (Wikidata, Wikipedia, Commons), Art Institute of Chicago, the Met, Cleveland Museum of Art, SMK (National Gallery of Denmark), Rijksmuseum, Library of Congress and Openverse. Add a free key in settings to include the Smithsonian, Europeana and Harvard Art Museums.
+
+For a person, photographs of them rank above things named after them. For a work, the museum's own scan ranks first.
 
 ## Keep
 
@@ -60,11 +64,13 @@ Check the original source before publishing or reusing an image.
 
 **Images.** Set the image folder, the minimum width and the licences shown.
 
-**Search.** Set the Wikipedia language, whether to search Commons by name, and whether to fill an empty Wikidata ID.
+**Sources.** Switch each museum, archive and image library on or off, and add keys for the ones that need them.
+
+**Search.** Set the Wikipedia language and whether to fill an empty Wikidata ID.
 
 ## Privacy
 
-Publico sends only what it needs to Wikimedia: the note's title, its first maker, its Wikidata ID or Wikipedia link, or what you type. Nothing else leaves your vault.
+Publico sends only what it needs to the sources you have switched on: the note's title, its first maker, its Wikidata ID or Wikipedia link, or what you type. Keys you add are sent only to their own service. Nothing else leaves your vault.
 
 ## Licence
 

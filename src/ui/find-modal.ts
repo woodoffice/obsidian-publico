@@ -2,9 +2,9 @@ import { Modal, Notice, type App, type Editor, type TFile } from 'obsidian';
 import { fetchJson } from '../acquire.ts';
 import { admits } from '../licence.ts';
 import type PublicoPlugin from '../main.ts';
-import { findCandidates, type Pager } from '../providers/wikimedia.ts';
-import { rank } from '../rank.ts';
-import type { Candidate, MatchSource } from '../types.ts';
+import { findAll } from '../providers/find.ts';
+import { rank, type SubjectKind } from '../rank.ts';
+import type { Candidate, MatchSource, Pager } from '../types.ts';
 
 const SKELETONS = 14;
 
@@ -15,6 +15,10 @@ const SOURCE: Record<MatchSource, string> = {
   creator: 'Commons, made by subject',
   category: 'Commons category',
   search: 'Commons search',
+  'museum-id': 'Museum record',
+  museum: 'Museum search',
+  archive: 'Archive search',
+  openverse: 'Openverse',
 };
 
 function isRestricted(c: Candidate): boolean {
@@ -31,6 +35,7 @@ export class FindModal extends Modal {
   /** Pages loaded by scrolling. Each is ranked on its own and appended, so nothing already on screen moves. */
   private extra: Candidate[] = [];
   private more: Pager[] = [];
+  private kind: SubjectKind = 'other';
   private loadingMore = false;
   private list: Candidate[] = [];
   private wikidata = '';
@@ -102,6 +107,7 @@ export class FindModal extends Modal {
     this.loading = true;
     this.error = '';
     this.found = [];
+    this.kind = this.plugin.subject(this.file).kind;
     this.extra = [];
     this.more = [];
     this.loadingMore = false;
@@ -109,13 +115,15 @@ export class FindModal extends Modal {
     if (this.peeking) this.togglePeek();
     this.render();
     try {
-      const res = await findCandidates(fetchJson, this.plugin.subject(this.file), {
-        lang: this.plugin.settings.language, limit: 30, query: text, search: 'always',
+      const s = this.plugin.settings;
+      const res = await findAll(fetchJson, this.plugin.subject(this.file), {
+        lang: s.language, limit: 30, query: text === this.plugin.subject(this.file).title ? '' : text, search: 'always', museums: true, sources: s.sources, keys: s.keys,
         onProgress: (_stage, found) => { if (run === this.run) { this.found = found; this.render(); } },
       });
       if (run !== this.run) return;
       this.found = res.candidates;
       this.more = res.more;
+      this.kind = res.kind;
       if (res.wikidata) this.wikidata = res.wikidata;
     } catch (err) {
       if (run !== this.run) return;
@@ -129,7 +137,7 @@ export class FindModal extends Modal {
 
   private ranked(list: Candidate[]): Candidate[] {
     const allowed = this.plugin.settings.licences;
-    return rank(list, this.plugin.subject(this.file).kind).kept.filter((c) => admits(allowed, c.licenceClass));
+    return rank(list, this.kind).kept.filter((c) => admits(allowed, c.licenceClass));
   }
 
   /** Load the next page from every listing that has more, once the grid is scrolled near its end. */
@@ -257,8 +265,9 @@ export class FindModal extends Modal {
     row('Size', c.width ? `${c.width} × ${c.height}` : '');
     dl.createEl('dt', { text: 'Source' });
     const src = dl.createEl('dd');
-    if (c.sourcePage) src.createEl('a', { text: SOURCE[c.matchedBy], href: c.sourcePage });
-    else src.setText(SOURCE[c.matchedBy]);
+    const where = c.provider === 'commons' || c.provider === 'wikipedia' ? SOURCE[c.matchedBy] : c.provider;
+    if (c.sourcePage) src.createEl('a', { text: where, href: c.sourcePage });
+    else src.setText(where);
   }
 
   private renderFoot(): void {

@@ -1,6 +1,9 @@
 export type LicenceClass = 'pd' | 'cc0' | 'by' | 'by-sa' | 'nc' | 'nd' | 'restricted' | 'other' | 'unknown';
 
-export type MatchSource = 'wikidata' | 'wikipedia' | 'depicts' | 'creator' | 'category' | 'search';
+export type MatchSource = 'wikidata' | 'wikipedia' | 'depicts' | 'creator' | 'category' | 'search'
+  // museum-id: the museum's own record, reached through an ID on Wikidata. museum: a search at a museum.
+  // archive: a library or archive search. openverse: openly licensed images from many sites.
+  | 'museum-id' | 'museum' | 'archive' | 'openverse';
 
 /** One image as a provider describes it. Every provider returns this shape. */
 export interface Candidate {
@@ -39,3 +42,11 @@ export interface Subject {
 }
 
 export type Fetcher = (url: string) => Promise<unknown>;
+
+/** One listing read a page at a time. Pagers share a seen set, so a page never repeats an image. */
+export interface Pager {
+  readonly matchedBy: MatchSource;
+  readonly label: string;
+  done: boolean;
+  next(): Promise<Candidate[]>;
+}
