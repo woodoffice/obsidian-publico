@@ -80,3 +80,6 @@
 }
 @media (prefers-reduced-motion: reduce) { .publico-cell.is-skeleton { animation: none; } .publico-cell img { transition: none; } }
 .publico-cell.is-broken { visibility: hidden; }
+.publico-tail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.publico-end { grid-column: 1 / -1; padding: 18px 0 8px; font-family: var(--p-mono); color: var(--p-grey); }
+@media (max-width: 760px) { .publico-tail { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -38,6 +38,8 @@ export class FindModal extends Modal {
   private kind: SubjectKind = 'other';
   /** Images whose file would not load. They leave the grid. */
   private broken = new Set<string>();
+  private failed = new Set<string>();
+  private tailEl: HTMLElement | null = null;
   private repaint = 0;
   private loadingMore = false;
   private list: Candidate[] = [];
@@ -112,6 +114,7 @@ export class FindModal extends Modal {
     this.found = [];
     this.kind = this.plugin.subject(this.file).kind;
     this.extra = [];
+    this.failed.clear();
     this.more = [];
     this.loadingMore = false;
     this.selected = 0;
@@ -127,6 +130,7 @@ export class FindModal extends Modal {
       this.found = res.candidates;
       this.more = res.more;
       this.kind = res.kind;
+      for (const f of res.failed) this.failed.add(f);
       if (res.wikidata) this.wikidata = res.wikidata;
     } catch (err) {
       if (run !== this.run) return;
@@ -152,15 +156,19 @@ export class FindModal extends Modal {
     if (g.scrollTop + g.clientHeight < g.scrollHeight - 600) return;
     const run = this.run;
     this.loadingMore = true;
+    this.renderTail();
     this.renderFoot();
-    void Promise.all(open.map((m) => m.next().catch(() => { m.done = true; return [] as Candidate[]; }))).then((pages) => {
+    void Promise.all(open.map((m) => m.next().catch((err: unknown) => { m.done = true; this.failed.add(m.label); console.warn('Publico:', m.label, err); return [] as Candidate[]; }))).then((pages) => {
       if (run !== this.run) return;
       const fresh = this.ranked(pages.flat());
       const start = this.list.length;
       this.extra.push(...fresh);
       this.list.push(...fresh);
+      this.tailEl?.remove();
+      this.tailEl = null;
       fresh.forEach((c, n) => this.makeCell(c, start + n));
       this.loadingMore = false;
+      this.renderTail();
       this.renderFoot();
       // A short page may leave the grid unscrollable; keep going until it fills or runs out.
       window.setTimeout(() => this.maybeMore(), 0);
@@ -177,8 +185,28 @@ export class FindModal extends Modal {
     this.list.forEach((c, i) => this.makeCell(c, i));
     if (this.loading) for (let i = 0; i < Math.max(0, SKELETONS - this.list.length); i++) grid.createDiv('publico-cell is-skeleton');
     if (!this.loading && this.list.length === 0) grid.createDiv({ cls: 'publico-empty', text: this.error || 'Nothing found. Try another name.' });
+    this.tailEl = null;
+    this.renderTail();
     if (keepFocus) this.focusGrid();
     this.renderFoot();
+  }
+
+  /** The last row of the grid says what is happening: more loading, more to come, or the end. */
+  private renderTail(): void {
+    const grid = this.gridEl;
+    if (!grid) return;
+    this.tailEl?.remove();
+    this.tailEl = null;
+    if (this.loading || this.list.length === 0) return;
+    const tail = grid.createDiv('publico-tail');
+    this.tailEl = tail;
+    if (this.loadingMore) {
+      for (let i = 0; i < 5; i++) tail.createDiv('publico-cell is-skeleton');
+      return;
+    }
+    const left = this.more.filter((m) => !m.done).length;
+    const missed = this.failed.size ? ` · no answer from ${[...this.failed].join(', ')}` : '';
+    tail.createDiv({ cls: 'publico-end', text: left ? `${this.list.length} images · scroll for more${missed}` : `${this.list.length} images · end of results${missed}` });
   }
 
   private makeCell(c: Candidate, i: number): void {

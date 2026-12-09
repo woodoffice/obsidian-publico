@@ -14,7 +14,7 @@ function filtered(p: Pager, keep: (c: Candidate) => boolean): Pager {
   };
 }
 
-export interface FindAllResult { candidates: Candidate[]; wikidata: string; notes: string[]; more: Pager[]; kind: SubjectKind }
+export interface FindAllResult { candidates: Candidate[]; wikidata: string; notes: string[]; more: Pager[]; kind: SubjectKind; failed: string[] }
 
 /**
  * Wikimedia first, museums and archives alongside. The museum searches start at once and stream in as they land;
@@ -27,11 +27,12 @@ export async function findAll(get: Fetcher, subject: Subject, opts: FindOptions 
   const all = () => { const ids = new Set<string>(); return [...wm, ...direct, ...outside].filter((c) => !ids.has(c.id) && !!ids.add(c.id)); };
   const emit = () => opts.onProgress?.('search', all());
   const seen = new Set<string>();
+  const failed: string[] = [];
   const typed = opts.query?.trim() ?? '';
   const text = typed || [subject.title, ...(subject.kind === 'work' ? subject.makers.slice(0, 1) : [])].join(' ');
   const person = subject.kind === 'person';
   const pagers = (opts.museums ? museumPagers(get, text, opts, seen, person) : []).map((p) => filtered(p, (c) => relevant(c, typed || subject.title, person && !typed)));
-  const firstPages = pagers.map((p) => p.next().then((items) => { outside.push(...items); emit(); }, (err: unknown) => { p.done = true; console.warn('Publico:', p.label, err); }));
+  const firstPages = pagers.map((p) => p.next().then((items) => { outside.push(...items); emit(); }, (err: unknown) => { p.done = true; failed.push(p.label); console.warn('Publico:', p.label, err); }));
 
   const res = await findCandidates(get, subject, { ...opts, onProgress: (_stage, found) => { wm = found; emit(); } });
   wm = res.candidates;
@@ -44,5 +45,5 @@ export async function findAll(get: Fetcher, subject: Subject, opts: FindOptions 
   await Promise.all(firstPages);
 
   const kind: SubjectKind = subject.kind !== 'other' ? subject.kind : item.human ? 'person' : item.made || item.metId || item.aicId ? 'work' : 'other';
-  return { candidates: all(), wikidata: res.wikidata, notes: res.notes, more: [...res.more, ...pagers.filter((p) => !p.done)], kind };
+  return { candidates: all(), wikidata: res.wikidata, notes: res.notes, more: [...res.more, ...pagers.filter((p) => !p.done)], kind, failed };
 }
