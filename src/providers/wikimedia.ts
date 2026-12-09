@@ -95,24 +95,42 @@ export async function commonsFiles(get: Fetcher, names: string[], matchedBy: Mat
   return pagesOf(res).map((p) => candidateFromCommons(p, matchedBy, wikidata)).filter((c): c is Candidate => c !== null);
 }
 
-export async function commonsSearch(get: Fetcher, text: string, limit = 24): Promise<Candidate[]> {
+function ordered(res: unknown, matchedBy: MatchSource, wikidata = ''): Candidate[] {
+  return pagesOf(res)
+    .sort((a, b) => Number(obj(a).index) - Number(obj(b).index))
+    .map((p) => candidateFromCommons(p, matchedBy, wikidata))
+    .filter((c): c is Candidate => c !== null);
+}
+
+export async function commonsSearch(get: Fetcher, text: string, limit = 24, matchedBy: MatchSource = 'search', wikidata = ''): Promise<Candidate[]> {
   if (!text.trim()) return [];
   const res = await get(query(COMMONS_API, {
     action: 'query', generator: 'search', gsrsearch: `${text} filetype:bitmap|drawing`, gsrnamespace: '6', gsrlimit: String(limit), ...INFO_PARAMS,
   }));
-  return pagesOf(res)
-    .sort((a, b) => Number(obj(a).index) - Number(obj(b).index))
-    .map((p) => candidateFromCommons(p, 'search'))
-    .filter((c): c is Candidate => c !== null);
+  return ordered(res, matchedBy, wikidata);
 }
 
-/** P18 image file names for a Wikidata item. */
-export async function wikidataImages(get: Fetcher, qid: string): Promise<string[]> {
-  if (!/^Q\d+$/.test(qid)) return [];
-  const res = await get(query(WIKIDATA_API, { action: 'wbgetclaims', entity: qid, property: 'P18' }));
-  const claims = obj(obj(res).claims).P18;
-  if (!Array.isArray(claims)) return [];
-  return claims.map((c) => str(obj(obj(obj(c).mainsnak).datavalue).value)).filter(Boolean);
+/** Files in a Commons category, such as the one Wikidata names for a person or work. */
+export async function commonsCategory(get: Fetcher, category: string, limit = 24, wikidata = ''): Promise<Candidate[]> {
+  if (!category.trim()) return [];
+  const res = await get(query(COMMONS_API, {
+    action: 'query', generator: 'categorymembers', gcmtitle: `Category:${category.replace(/^Category:/i, '')}`, gcmtype: 'file', gcmlimit: String(limit), ...INFO_PARAMS,
+  }));
+  return pagesOf(res).map((p) => candidateFromCommons(p, 'category', wikidata)).filter((c): c is Candidate => c !== null);
+}
+
+function claimValues(claims: Json, property: string): string[] {
+  const list = claims[property];
+  if (!Array.isArray(list)) return [];
+  return list.map((c) => str(obj(obj(obj(c).mainsnak).datavalue).value)).filter(Boolean);
+}
+
+/** Image files (P18) and Commons category (P373) for a Wikidata item. */
+export async function wikidataItem(get: Fetcher, qid: string): Promise<{ images: string[]; category: string }> {
+  if (!/^Q\d+$/.test(qid)) return { images: [], category: '' };
+  const res = await get(query(WIKIDATA_API, { action: 'wbgetclaims', entity: qid }));
+  const claims = obj(obj(res).claims);
+  return { images: claimValues(claims, 'P18'), category: claimValues(claims, 'P373')[0] ?? '' };
 }
 
 /** The lead image and Wikidata ID of a Wikipedia article. Non-free local files are dropped later, because they are not on Commons. */
@@ -124,29 +142,42 @@ export async function wikipediaPage(get: Fetcher, lang: string, title: string): 
   return { image: str(page.pageimage), wikidata: str(obj(page.pageprops).wikibase_item) };
 }
 
-export interface FindOptions { lang: string; limit: number; query?: string; search: boolean }
+export interface FindOptions { lang: string; limit: number; query?: string; search: boolean; deep?: boolean }
 
-/** Strongest evidence first: the note's Wikidata item, then its Wikipedia article, then a Commons search. */
-export async function findCandidates(get: Fetcher, subject: Subject, opts: FindOptions): Promise<{ candidates: Candidate[]; wikidata: string }> {
+export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[] }
+
+/**
+ * Strongest evidence first: the note's Wikidata image, its Wikipedia lead image, then Commons files
+ * that structured data says show the subject or were made by it, its Commons category, and last a text search.
+ * The note's own matches always come first, even when the user types a query.
+ */
+export async function findCandidates(get: Fetcher, subject: Subject, opts: FindOptions): Promise<FindResult> {
   const seen = new Set<string>();
   const out: Candidate[] = [];
+  const notes: string[] = [];
   const add = (list: Candidate[]) => { for (const c of list) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } };
+  const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
+  const deep = opts.deep ?? true;
   let qid = subject.wikidata;
   const manual = opts.query?.trim();
 
-  if (!manual) {
-    if (qid) add(await commonsFiles(get, await wikidataImages(get, qid), 'wikidata', qid));
-    const wpTitle = subject.wikipediaTitle || subject.title;
-    const page = await wikipediaPage(get, subject.wikipediaLang || opts.lang, wpTitle).catch(() => ({ image: '', wikidata: '' }));
-    if (!qid && page.wikidata) {
-      qid = page.wikidata;
-      add(await commonsFiles(get, await wikidataImages(get, qid), 'wikidata', qid));
-    }
-    if (page.image) add(await commonsFiles(get, [page.image], 'wikipedia', qid));
+  const wpTitle = subject.wikipediaTitle || subject.title;
+  const page = await safe(wikipediaPage(get, subject.wikipediaLang || opts.lang, wpTitle), { image: '', wikidata: '' });
+  if (!qid && page.wikidata) qid = page.wikidata;
+
+  const item = qid ? await safe(wikidataItem(get, qid), { images: [], category: '' }) : { images: [], category: '' };
+  add(await safe(commonsFiles(get, item.images, 'wikidata', qid), []));
+  if (page.image) {
+    const lead = await safe(commonsFiles(get, [page.image], 'wikipedia', qid), []);
+    if (lead.length === 0) notes.push('The Wikipedia image is not on Commons, so it is probably not openly licensed. It is left out.');
+    add(lead);
   }
-  if (opts.search || manual) {
-    const text = manual || [subject.title, ...subject.makers.slice(0, 1)].join(' ');
-    add(await commonsSearch(get, text, opts.limit));
+  if (deep && qid) {
+    add(await safe(commonsSearch(get, `haswbstatement:P180=${qid}`, opts.limit, 'depicts'), []));
+    add(await safe(commonsSearch(get, `haswbstatement:P170=${qid}`, opts.limit, 'creator'), []));
+    if (item.category) add(await safe(commonsCategory(get, item.category, opts.limit), []));
   }
-  return { candidates: out, wikidata: qid };
+  if (manual) add(await commonsSearch(get, manual, opts.limit));
+  else if (opts.search) add(await commonsSearch(get, [subject.title, ...subject.makers.slice(0, 1)].join(' '), opts.limit));
+  return { candidates: out, wikidata: qid, notes };
 }

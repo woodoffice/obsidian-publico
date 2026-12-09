@@ -1,6 +1,6 @@
 export type LicenceClass = 'pd' | 'cc0' | 'by' | 'by-sa' | 'nc' | 'nd' | 'other' | 'unknown';
 
-export type MatchSource = 'wikidata' | 'wikipedia' | 'search';
+export type MatchSource = 'wikidata' | 'wikipedia' | 'depicts' | 'creator' | 'category' | 'search';
 
 /** One image as a provider describes it. Every provider returns this shape. */
 export interface Candidate {

@@ -33,30 +33,39 @@ void test('helpers clean HTML and file names', () => {
   assert.equal(fileTitle('Lion Man.jpg'), 'File:Lion Man.jpg');
 });
 
-void test('find orders Wikidata, then Wikipedia, then search, and drops non-free local files', async () => {
-  const calls: string[] = [];
+void test('find orders Wikidata, Wikipedia, depicts, creator, category, then search, and notes a non-free lead image', async () => {
   const get = async (url: string) => {
-    calls.push(url);
     const u = new URL(url);
     const p = u.searchParams;
-    if (u.host === 'www.wikidata.org') return { claims: { P18: [{ mainsnak: { datavalue: { value: 'Wd.jpg' } } }] } };
-    if (u.host.endsWith('wikipedia.org')) return { query: { pages: [{ title: 'Lion Man', pageimage: 'Fairuse.jpg', pageprops: { wikibase_item: 'Q7' } }] } };
-    if (p.get('generator') === 'search') return { query: { pages: [page('File:S2.jpg', 'CC0', { index: 2 }), page('File:S1.jpg', 'Public domain', { index: 1 }), page('File:Wd.jpg', 'CC0')] } };
+    if (u.host === 'www.wikidata.org') return { claims: { P18: [{ mainsnak: { datavalue: { value: 'Wd.jpg' } } }], P373: [{ mainsnak: { datavalue: { value: 'Anni Albers' } } }] } };
+    if (u.host.endsWith('wikipedia.org')) return { query: { pages: [{ title: 'Anni Albers', pageimage: 'Fairuse.jpg', pageprops: { wikibase_item: 'Q7' } }] } };
+    const search = p.get('gsrsearch') ?? '';
+    if (search.startsWith('haswbstatement:P180=Q7')) return { query: { pages: [page('File:Portrait.jpg', 'CC BY 2.0')] } };
+    if (search.startsWith('haswbstatement:P170=Q7')) return { query: { pages: [page('File:Weaving.jpg', 'Public domain'), page('File:Wd.jpg', 'CC0')] } };
+    if (p.get('gcmtitle') === 'Category:Anni Albers') return { query: { pages: [page('File:Cat.jpg', 'CC0')] } };
+    if (p.get('generator') === 'search') return { query: { pages: [page('File:S2.jpg', 'CC0', { index: 2 }), page('File:S1.jpg', 'Public domain', { index: 1 })] } };
     const titles = p.get('titles') ?? '';
     if (titles === 'File:Wd.jpg') return { query: { pages: [page('File:Wd.jpg', 'CC BY 2.0')] } };
     if (titles === 'File:Fairuse.jpg') return { query: { pages: [{ title: 'File:Fairuse.jpg', missing: true }] } };
     return {};
   };
-  const res = await findCandidates(get, { title: 'Lion Man', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: true });
+  const res = await findCandidates(get, { title: 'Anni Albers', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: true });
   assert.equal(res.wikidata, 'Q7', 'QID learned from the Wikipedia article');
-  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:S1.jpg', 'File:S2.jpg']);
-  assert.equal(res.candidates[0].matchedBy, 'wikidata');
-  assert.ok(calls.every((u) => new URL(u).searchParams.get('format') === 'json'));
+  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Portrait.jpg', 'File:Weaving.jpg', 'File:Cat.jpg', 'File:S1.jpg', 'File:S2.jpg']);
+  assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'depicts', 'creator', 'category', 'search', 'search']);
+  assert.equal(res.notes.length, 1);
+
+  const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: false, deep: false });
+  assert.deepEqual(quick.candidates.map((c) => c.id), ['File:Wd.jpg'], 'quick grab uses only the direct matches');
 });
 
-void test('a manual query skips matching and searches only', async () => {
-  const hosts: string[] = [];
-  const get = async (url: string) => { hosts.push(new URL(url).host); return { query: { pages: [] } }; };
-  await findCandidates(get, { title: 'X', wikidata: 'Q1', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 5, search: false, query: 'bauhaus chair' });
-  assert.deepEqual(hosts, ['commons.wikimedia.org']);
+void test('a typed query still shows the note matches first, then searches for the query', async () => {
+  const searches: string[] = [];
+  const get = async (url: string) => {
+    const p = new URL(url).searchParams;
+    if (p.get('generator') === 'search') searches.push(p.get('gsrsearch') ?? '');
+    return { query: { pages: [] } };
+  };
+  await findCandidates(get, { title: 'X', wikidata: 'Q1', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 5, search: true, query: 'bauhaus chair' });
+  assert.deepEqual(searches, ['haswbstatement:P180=Q1 filetype:bitmap|drawing', 'haswbstatement:P170=Q1 filetype:bitmap|drawing', 'bauhaus chair filetype:bitmap|drawing']);
 });

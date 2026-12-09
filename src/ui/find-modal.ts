@@ -6,9 +6,18 @@ import type { CommitMode } from '../main.ts';
 import { findCandidates } from '../providers/wikimedia.ts';
 import type { Role } from '../record.ts';
 import { OPEN_LICENCES } from '../settings.ts';
-import type { Candidate, LicenceClass } from '../types.ts';
+import type { Candidate, LicenceClass, MatchSource } from '../types.ts';
 
 const FILTERS: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd'];
+
+const SECTIONS: Record<MatchSource, string> = {
+  wikidata: 'Wikidata image',
+  wikipedia: 'Wikipedia lead image',
+  depicts: 'Shows this subject',
+  creator: 'Made by this subject',
+  category: 'Commons category',
+  search: 'Search results',
+};
 
 export class FindModal extends Modal {
   private candidates: Candidate[] = [];
@@ -16,6 +25,7 @@ export class FindModal extends Modal {
   private filters: Set<LicenceClass>;
   private query = '';
   private status = '';
+  private notes: string[] = [];
 
   constructor(app: App, private plugin: PublicoPlugin, private file: TFile, private editor?: Editor) {
     super(app);
@@ -43,6 +53,7 @@ export class FindModal extends Modal {
       const s = this.plugin.settings;
       const res = await findCandidates(fetchJson, this.plugin.subject(this.file), { lang: s.language, limit: 30, search: s.searchByDefault, query: manual });
       this.candidates = res.candidates;
+      this.notes = res.notes;
       if (res.wikidata) this.wikidata = res.wikidata;
       this.status = '';
     } catch (err) {
@@ -67,8 +78,11 @@ export class FindModal extends Modal {
 
     const chips = el.createDiv('publico-chips');
     for (const lc of FILTERS) {
+      const on = this.filters.has(lc);
       const chip = chips.createEl('button', { text: LICENCE_LABELS[lc], cls: 'publico-chip' });
-      chip.toggleClass('is-on', this.filters.has(lc));
+      chip.toggleClass('is-on', on);
+      chip.setAttr('aria-pressed', String(on));
+      chip.setAttr('aria-label', `${LICENCE_LABELS[lc]}: ${on ? 'shown' : 'hidden'}`);
       chip.addEventListener('click', () => {
         if (this.filters.has(lc)) this.filters.delete(lc); else this.filters.add(lc);
         this.renderGrid();
@@ -79,7 +93,12 @@ export class FindModal extends Modal {
     const grid = el.createDiv('publico-grid');
     if (this.status) grid.createDiv({ cls: 'publico-empty', text: this.status });
     else if (list.length === 0) grid.createDiv({ cls: 'publico-empty', text: 'No openly licensed images found. Try another search.' });
+    let section: MatchSource | null = null;
     for (const c of list) {
+      if (c.matchedBy !== section) {
+        section = c.matchedBy;
+        grid.createDiv({ cls: 'publico-section', text: SECTIONS[section] });
+      }
       const tile = grid.createEl('button', { cls: 'publico-tile' });
       tile.setAttr('aria-label', `${c.title}, ${c.licence}`);
       const img = tile.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
@@ -92,8 +111,9 @@ export class FindModal extends Modal {
     }
     const hidden = this.candidates.length - list.length;
     const ft = el.createDiv('publico-footer');
-    const how = this.candidates.some((c) => c.matchedBy === 'wikidata') ? 'matched by Wikidata' : this.candidates.some((c) => c.matchedBy === 'wikipedia') ? 'matched by Wikipedia' : 'search results';
-    ft.createSpan({ text: this.status ? '' : `${list.length} images · ${hidden} hidden by licence filter · ${how}` });
+    const info = ft.createDiv('publico-info');
+    if (!this.status) info.createDiv({ text: `${list.length} images · ${hidden} hidden by licence filter` });
+    for (const n of this.notes) info.createDiv({ text: n, cls: 'publico-note' });
   }
 
   private renderReview(c: Candidate): void {
