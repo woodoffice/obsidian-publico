@@ -125,7 +125,11 @@ export function placeSpecimen(text: string, assetPath: string, oldCover: string,
   if (existing) {
     const old = linkTarget(oldCover);
     const target = linkTarget(existing[1]);
-    if (!old || (target !== old && !old.endsWith(`/${target}`) && !target.endsWith(`/${old}`))) return text;
+    // The specimen at the top of the body is the note's lead image, so it follows the cover.
+    const fm = text.match(FRONTMATTER);
+    const atTop = text.slice(fm ? fm[0].length : 0).replace(/^\s*/, '').startsWith(existing[0]);
+    const sameAsOld = !!old && (target === old || old.endsWith(`/${target}`) || target.endsWith(`/${old}`));
+    if (!atTop && !sameAsOld) return text;
     return text.replace(existing[0], existing[0].replace(existing[1], assetPath));
   }
   if (/\^specimen\b/.test(text)) return text;

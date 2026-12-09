@@ -54,6 +54,8 @@ export class FindModal extends Modal {
     key('ArrowDown', () => this.moveRow(1));
     key('ArrowUp', () => this.moveRow(-1));
     key('Enter', () => this.choose());
+    // Quick Look's other key works from anywhere, even while typing.
+    this.scope.register(['Mod'], 'y', () => { this.togglePeek(); return false; });
     this.scope.register([], 'Escape', () => {
       if (this.peeking) this.togglePeek();
       else this.close();
@@ -137,7 +139,11 @@ export class FindModal extends Modal {
       img.addEventListener('load', () => cell.addClass('is-loaded'));
       if (isRestricted(c)) cell.createSpan({ cls: 'publico-mark', attr: { title: c.licence } });
       cell.addEventListener('mouseenter', () => this.select(i, false));
-      cell.addEventListener('click', () => { this.select(i, false); this.choose(); });
+      cell.addEventListener('click', (e) => {
+        this.select(i, false);
+        if (e.metaKey || e.ctrlKey || e.altKey) { if (!this.peeking) this.togglePeek(); }
+        else this.choose();
+      });
     });
     if (this.loading) for (let i = 0; i < Math.max(0, SKELETONS - this.list.length); i++) grid.createDiv('publico-cell is-skeleton');
     if (!this.loading && this.list.length === 0) grid.createDiv({ cls: 'publico-empty', text: this.error || 'Nothing found. Try another name.' });
@@ -230,7 +236,7 @@ export class FindModal extends Modal {
     const right = f.createDiv('publico-foot-right');
     const inline = this.plugin.settings.specimenBlock;
     right.createSpan({ text: inline ? '↵ set as cover and inline' : '↵ set as cover' });
-    right.createSpan({ text: this.peeking ? 'space hide' : 'space peek' });
+    right.createSpan({ text: this.peeking ? 'space hide' : 'space or ⌘-click peek' });
     right.createSpan({ text: 'esc' });
   }
 

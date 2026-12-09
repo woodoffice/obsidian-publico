@@ -75,12 +75,14 @@ void test('specimen goes under the properties, like Atlas people notes', () => {
   assert.match(end, /Text\.\n\n!\[\[90 Assets\/new\.jpg\]\]\n\n\^specimen\n\n\*JensKunstfreund/);
 });
 
-void test('an embed of the old cover is repointed; any other specimen is left alone', () => {
+void test('the top specimen follows the cover; a specimen further down is repointed only if it shows the old cover', () => {
   const note = '---\ncover: "[[90 Assets/old.jpg]]"\n---\n\n![[90 Assets/old.jpg]]\n\n^specimen\n\n## Bio\n';
   const out = placeSpecimen(note, '90 Assets/new.jpg', '[[90 Assets/old.jpg]]', c, { position: 'top', caption: false, notCleared: 'x' });
   assert.equal(out, note.replace('![[90 Assets/old.jpg]]', '![[90 Assets/new.jpg]]'));
-  const other = placeSpecimen(note, '90 Assets/new.jpg', '[[90 Assets/different.jpg]]', c, { position: 'top', caption: false, notCleared: 'x' });
-  assert.equal(other, note);
+  const top = placeSpecimen(note, '90 Assets/new.jpg', '[[90 Assets/different.jpg]]', c, { position: 'top', caption: false, notCleared: 'x' });
+  assert.equal(top, note.replace('![[90 Assets/old.jpg]]', '![[90 Assets/new.jpg]]'));
+  const lower = '---\ncover: x\n---\n\n## Bio\n\n![[90 Assets/plate.jpg]]\n\n^specimen\n';
+  assert.equal(placeSpecimen(lower, '90 Assets/new.jpg', '[[90 Assets/different.jpg]]', c, { position: 'top', caption: false, notCleared: 'x' }), lower);
   const noFm = placeSpecimen('Just text', 'a.jpg', '', c, { position: 'top', caption: false, notCleared: 'x' });
   assert.equal(noFm, '\n![[a.jpg]]\n\n^specimen\n\nJust text');
 });
