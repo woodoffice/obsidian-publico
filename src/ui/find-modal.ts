@@ -6,7 +6,7 @@ import { findCandidates } from '../providers/wikimedia.ts';
 import { rank } from '../rank.ts';
 import type { Candidate, MatchSource } from '../types.ts';
 
-const MAX = 60;
+const MAX = 150;
 const SKELETONS = 14;
 
 const SOURCE: Record<MatchSource, string> = {

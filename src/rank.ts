@@ -20,7 +20,7 @@ export function junkReason(c: Candidate, minSide = 300): string | null {
 }
 
 const BASE: Record<SubjectKind, Record<MatchSource, number>> = {
-  person: { wikipedia: 100, wikidata: 96, depicts: 80, creator: 60, category: 50, search: 20 },
+  person: { wikipedia: 100, wikidata: 96, depicts: 80, category: 60, creator: 45, search: 20 },
   work: { wikidata: 100, wikipedia: 96, depicts: 85, category: 60, creator: 40, search: 20 },
   other: { wikidata: 100, wikipedia: 96, depicts: 80, category: 60, creator: 50, search: 20 },
 };
