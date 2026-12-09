@@ -51,7 +51,8 @@ void test('settings recover from bad data and the Atlas preset maps Atlas proper
   assert.deepEqual(s.mapping.cover, PRESETS.atlas.cover);
   assert.equal(s.mapping.imageLicense.property, 'image license');
   assert.equal(normalizeSettings(undefined).preset, 'generic');
-  assert.ok(normalizeSettings(undefined).licences.includes('nc'), 'non-commercial and non-free shown by default');
+  assert.ok(!normalizeSettings(undefined).licences.includes('nc'), 'open licences only by default');
+  assert.ok(normalizeSettings({ preset: 'atlas' }).licences.includes('nc'), 'Atlas preset adds non-commercial and non-free');
 });
 
 void test('non-commercial admits restricted images, open filters do not', () => {

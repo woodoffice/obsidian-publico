@@ -1,9 +1,9 @@
 {
   "id": "publico",
   "name": "Publico",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.15.0",
-  "description": "Find openly licensed images and keep their source, licence and credit with the note.",
+  "description": "Find images from Wikimedia and save them to your notes with their source, licence and credit.",
   "author": "WOOD OFFICE",
   "isDesktopOnly": false
 }

@@ -54,8 +54,9 @@ export const PRESETS: Record<PresetName, Mapping> = {
 };
 
 export const OPEN_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa'];
-/** Shown by default: open licences plus non-commercial and non-free, which are useful for private study. Each keeps its true licence and commercial use stays not-cleared. */
-export const DEFAULT_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc'];
+/** Open licences are the default. The Atlas preset also shows non-commercial and non-free images, for private study. */
+export const DEFAULT_LICENCES: LicenceClass[] = OPEN_LICENCES;
+export const STUDY_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc'];
 const ALL_LICENCES: LicenceClass[] = ['pd', 'cc0', 'by', 'by-sa', 'nc', 'nd', 'restricted', 'other', 'unknown'];
 
 export const DEFAULT_SETTINGS: PublicoSettings = {
@@ -90,7 +91,7 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
       enabled: typeof r.enabled === 'boolean' ? r.enabled : base[role].enabled,
     };
   }
-  const licences = Array.isArray(d.licences) ? d.licences.filter((l): l is LicenceClass => ALL_LICENCES.includes(l as LicenceClass)) : DEFAULT_LICENCES;
+  const licences = Array.isArray(d.licences) ? d.licences.filter((l): l is LicenceClass => ALL_LICENCES.includes(l as LicenceClass)) : preset === 'atlas' ? STUDY_LICENCES : DEFAULT_LICENCES;
   const minWidth = typeof d.minWidth === 'number' && Number.isFinite(d.minWidth) ? Math.min(6000, Math.max(0, Math.round(d.minWidth))) : DEFAULT_SETTINGS.minWidth;
   const language = clean(d.language, 'en', 12).toLowerCase();
   return {
@@ -113,7 +114,7 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
 export function applyPreset(s: PublicoSettings, preset: PresetName): PublicoSettings {
   const mapping = {} as Mapping;
   for (const role of ROLES) mapping[role] = { ...PRESETS[preset][role] };
-  return { ...s, preset, mapping, assetFolder: preset === 'atlas' ? '90 Assets' : '', specimenBlock: preset === 'atlas', specimenPosition: 'top', specimenCaption: preset !== 'atlas' };
+  return { ...s, preset, mapping, assetFolder: preset === 'atlas' ? '90 Assets' : '', specimenBlock: preset === 'atlas', specimenPosition: 'top', specimenCaption: preset !== 'atlas', licences: preset === 'atlas' ? STUDY_LICENCES : DEFAULT_LICENCES };
 }
 
 export function allowed(s: PublicoSettings, licence: LicenceClass, width: number): boolean {

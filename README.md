@@ -1,40 +1,67 @@
 # Publico
 
-Images with their paperwork.
+Every picture has a past.
 
-Publico finds openly licensed images for the note you are in and saves them to your vault with their source, licence and credit. It starts from what the note already knows: its Wikidata item, its Wikipedia article, then its title.
+Publico finds images for the note you are in and saves them to your vault with their source, licence and credit.
 
-I built it for Atlas, my study vault of art, design and history. Pictures are easy to find. Knowing where one came from, who made it and what you may do with it is the part that gets lost. Publico keeps that part with the file.
+Pictures are easy to find. Remembering where they came from, who made them and how they may be used is harder. Publico keeps that information with the note.
+
+I built it for Atlas, my personal study of art, design and history.
+
+By WOOD OFFICE.
 
 ## Use
 
 1. Open a note.
-2. Run **Publico: Quick grab image for this note** to take the strongest open-licence match straight away. It only fills empty properties and offers Undo.
-3. Run **Publico: Find image for this note** to see the candidates, filter them by licence and review exactly what will be written.
-4. To add shortcuts, go to **Settings → Hotkeys** and search for Publico. None is assigned by default.
+2. Run **Publico: Quick grab image for this note** to take the strongest match from the note's own Wikidata item or Wikipedia article. It only fills empty properties, and you can undo it.
+3. Run **Publico: Find image for this note** to browse candidates, filter by licence and preview exactly what will be saved.
+4. Assign shortcuts in **Settings → Hotkeys**. None are assigned by default.
 
-## What it writes
+## Find
 
-The image goes to your image folder as `title-hash.ext`. An identical file already in the vault is reused, not copied.
+Publico starts with what your note already knows: its Wikidata item, its Wikipedia article and its title.
 
-With **Set as cover**, Publico writes the cover and its record: image source, image licence, credit, image status and commercial use. Every property name can be changed or switched off.
+Results come in order of evidence: the Wikidata image, the Wikipedia lead image, Commons files that show the subject or were made by it, and the subject's Commons category. A search of Wikimedia Commons by name runs only when those find little, or when you ask for it. Filter by licence, choose an image and save it to your vault.
 
-- Filled properties are kept. Choosing a new cover replaces the image fields together, so the record always describes the file on the note.
-- Commercial use is always written as `not-cleared`. An open licence on a photograph is not clearance for the work in it, so Publico leaves that decision to you.
-- A specimen block (the image, its credit and licence, tagged `^specimen`) is added only when you ask for it.
+## Keep
 
-## Sources
+**Set as cover** saves the image and records its:
 
-Wikidata (image, P18), the lead image of the Wikipedia article and Wikimedia Commons search. Lead images that are not on Commons, such as fair-use uploads, are skipped. Public domain, CC0, CC BY, CC BY-SA and non-commercial or non-free images are shown by default; the last group is useful for private study, and each image keeps its real licence. Turn any group off with the pills in Find image. Publico remembers your choice.
+- Source
+- Licence
+- Credit
+- Image status
+- Commercial-use status
+- Wikidata ID, if the note has none and the match found one
 
-Only the note's title, its makers, its Wikidata ID or Wikipedia link, or what you type, are sent to Wikimedia. Nothing else leaves your vault.
+Property names are configurable, and each can be switched off. Filled properties are kept, with one exception: when you choose a new cover, the image properties are replaced together, so the record always describes the file on the note.
+
+Identical image files are reused rather than duplicated. **Show image in the note** embeds the image under the properties, tagged `^specimen`, with an optional credit line. If the note already embeds its old cover that way, the embed is updated.
+
+## Rights
+
+Publico records the licence each image actually carries. By default it shows public domain, CC0, CC BY and CC BY-SA images.
+
+Turn on **Non-commercial and non-free** to also see images with restricted or unknown terms, such as many Wikipedia portraits. They are labelled as non-free and are meant for private study. Publico remembers which licences you show.
+
+An open licence on a photograph does not necessarily grant permission to reproduce the artwork it shows. Publico therefore marks commercial use as `not-cleared` on every image it saves. It never marks anything as cleared.
+
+Check the original source before publishing or reusing an image.
 
 ## Settings
 
-**Preset.** Generic writes cover, image source, image licence and credit. Atlas adds image status, artwork rights, commercial use and Wikidata ID, and saves to `90 Assets`.
+**Presets.** Start with Generic or Atlas and adapt them to your vault. Atlas saves to `90 Assets`, writes every property, shows the image in the note and includes non-free images.
 
-**Licences, minimum width, Wikipedia language, Commons search, Wikidata ID, specimen block.** Each can be changed or turned off.
+**Properties.** Choose which properties to write and what to call them.
+
+**Images.** Set the image folder, the minimum width and the licences shown.
+
+**Search.** Set the Wikipedia language, whether to search Commons by name, and whether to fill an empty Wikidata ID.
+
+## Privacy
+
+Publico sends only what it needs to Wikimedia: the note's title, its first maker, its Wikidata ID or Wikipedia link, or what you type. Nothing else leaves your vault.
 
 ## Licence
 
-MIT. Images keep their own licences.
+MIT · WOOD OFFICE. Images keep their own licences.
