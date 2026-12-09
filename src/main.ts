@@ -67,7 +67,7 @@ export default class PublicoPlugin extends Plugin {
     }
     const notice = new Notice('Looking for an image…', 0);
     try {
-      const { candidates, wikidata } = await findCandidates(fetchJson, this.subject(file), { lang: this.settings.language, limit: 0, search: false, deep: false });
+      const { candidates, wikidata } = await findCandidates(fetchJson, this.subject(file), { lang: this.settings.language, limit: 0, search: 'never', deep: false });
       const best = candidates.find((c) => allowed(this.settings, c.licenceClass, c.width));
       notice.hide();
       if (!best) {

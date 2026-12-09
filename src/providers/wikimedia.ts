@@ -137,14 +137,18 @@ export async function wikidataItem(get: Fetcher, qid: string): Promise<{ images:
 export async function wikipediaPage(get: Fetcher, lang: string, title: string): Promise<{ image: string; wikidata: string }> {
   if (!title.trim()) return { image: '', wikidata: '' };
   const api = `https://${lang || 'en'}.wikipedia.org/w/api.php`;
-  const res = await get(query(api, { action: 'query', titles: title, redirects: '1', prop: 'pageimages|pageprops', piprop: 'name', ppprop: 'wikibase_item' }));
+  const res = await get(query(api, { action: 'query', titles: title, redirects: '1', prop: 'pageimages|pageprops', piprop: 'name', pilicense: 'any', ppprop: 'wikibase_item' }));
   const page = obj(pagesOf(res)[0]);
   return { image: str(page.pageimage), wikidata: str(obj(page.pageprops).wikibase_item) };
 }
 
-export interface FindOptions { lang: string; limit: number; query?: string; search: boolean; deep?: boolean }
+/**
+ * search: 'always' runs the text search, 'auto' only when the note's own matches found fewer than three images
+ * (a name search for a person mostly returns streets and trams named after them), 'never' skips it.
+ */
+export interface FindOptions { lang: string; limit: number; query?: string; search: 'always' | 'auto' | 'never'; deep?: boolean }
 
-export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[] }
+export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean }
 
 /**
  * Strongest evidence first: the note's Wikidata image, its Wikipedia lead image, then Commons files
@@ -159,7 +163,9 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
   const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
   const deep = opts.deep ?? true;
   let qid = subject.wikidata;
-  const manual = opts.query?.trim();
+  const typed = opts.query?.trim() ?? '';
+  // Typing the note's own title is not a new query.
+  const manual = typed.toLowerCase() === subject.title.trim().toLowerCase() ? '' : typed;
 
   const wpTitle = subject.wikipediaTitle || subject.title;
   const page = await safe(wikipediaPage(get, subject.wikipediaLang || opts.lang, wpTitle), { image: '', wikidata: '' });
@@ -189,7 +195,13 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
     add(await safe(commonsSearch(get, `haswbstatement:P170=${qid}`, opts.limit, 'creator'), []));
     if (item.category) add(await safe(commonsCategory(get, item.category, opts.limit), []));
   }
-  if (manual) add(await commonsSearch(get, manual, opts.limit));
-  else if (opts.search) add(await commonsSearch(get, [subject.title, ...subject.makers.slice(0, 1)].join(' '), opts.limit));
-  return { candidates: out, wikidata: qid, notes };
+  let searched = false;
+  if (manual) {
+    add(await commonsSearch(get, manual, opts.limit));
+    searched = true;
+  } else if (opts.search === 'always' || (opts.search === 'auto' && out.length < 3)) {
+    add(await commonsSearch(get, [`"${subject.title}"`, ...subject.makers.slice(0, 1)].join(' '), opts.limit));
+    searched = true;
+  }
+  return { candidates: out, wikidata: qid, notes, searched };
 }

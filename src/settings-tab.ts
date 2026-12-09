@@ -36,7 +36,7 @@ export class PublicoSettingTab extends PluginSettingTab {
         items: [
           { name: 'Minimum width', desc: 'Quick grab skips smaller images. Find image dims them.', control: { type: 'number', key: 'minWidth', min: 0, max: 6000, step: 100 } },
           { name: 'Wikipedia language', desc: 'A language code such as en, sv or ja.', control: { type: 'text', key: 'language' } },
-          { name: 'Search Commons in find image', desc: 'Add Commons search results after Wikidata and Wikipedia matches.', control: { type: 'toggle', key: 'searchByDefault' } },
+          { name: 'Search Commons in find image', desc: 'Search Commons by name when Wikidata and Wikipedia find fewer than three images.', control: { type: 'toggle', key: 'searchByDefault' } },
           { name: 'Fill an empty Wikidata ID', desc: 'Record the Wikidata ID found through the note’s Wikipedia article.', control: { type: 'toggle', key: 'fillWikidata' } },
           { name: 'Add specimen block', desc: 'Embed the image at the end of the note with its credit and licence, tagged ^specimen.', control: { type: 'toggle', key: 'specimenBlock' } },
         ],

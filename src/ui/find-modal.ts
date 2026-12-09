@@ -26,6 +26,7 @@ export class FindModal extends Modal {
   private query = '';
   private status = '';
   private notes: string[] = [];
+  private searched = false;
 
   constructor(app: App, private plugin: PublicoPlugin, private file: TFile, private editor?: Editor) {
     super(app);
@@ -46,14 +47,15 @@ export class FindModal extends Modal {
     return this.candidates.filter((c) => admits([...this.filters], c.licenceClass));
   }
 
-  private async search(manual?: string): Promise<void> {
+  private async search(manual?: string, forceSearch = false): Promise<void> {
     this.status = 'Searching…';
     this.renderGrid();
     try {
       const s = this.plugin.settings;
-      const res = await findCandidates(fetchJson, this.plugin.subject(this.file), { lang: s.language, limit: 30, search: s.searchByDefault, query: manual });
+      const res = await findCandidates(fetchJson, this.plugin.subject(this.file), { lang: s.language, limit: 30, search: forceSearch ? 'always' : s.searchByDefault ? 'auto' : 'never', query: manual });
       this.candidates = res.candidates;
       this.notes = res.notes;
+      this.searched = res.searched;
       if (res.wikidata) this.wikidata = res.wikidata;
       this.status = '';
     } catch (err) {
@@ -115,6 +117,10 @@ export class FindModal extends Modal {
     const info = ft.createDiv('publico-info');
     if (!this.status) info.createDiv({ text: `${list.length} images · ${hidden} hidden by licence filter` });
     for (const n of this.notes) info.createDiv({ text: n, cls: 'publico-note' });
+    if (!this.status && !this.searched) {
+      const more = ft.createEl('button', { text: 'Search Commons by name' });
+      more.addEventListener('click', () => void this.search(this.query || undefined, true));
+    }
   }
 
   private renderReview(c: Candidate): void {
