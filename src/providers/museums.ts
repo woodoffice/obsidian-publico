@@ -26,7 +26,7 @@ export const SOURCE_IDS = Object.keys(SOURCE_INFO) as SourceId[];
 export const KEYED: KeyedSource[] = ['smithsonian', 'europeana', 'harvard'];
 
 const PAGE = 20;
-const IIIF_THUMB = '!480,480';
+const IIIF_THUMB = '480,';
 const IIIF_FULL = '!2048,2048';
 
 type Json = Record<string, unknown>;
@@ -90,8 +90,8 @@ export function aicCandidate(rec: unknown, iiif: string, matchedBy: MatchSource)
   c.title = str(r.title);
   c.creator = str(r.artist_title) || str(r.artist_display).split('\n')[0];
   c.date = str(r.date_display);
-  c.thumbUrl = `${root}/full/${IIIF_THUMB}/0/default.jpg`;
-  // The museum serves public-domain images up to 1686 px wide on request, others at 843.
+  // The museum's image server answers its documented sizes only: 843 wide for everything, 1686 for public-domain works.
+  c.thumbUrl = `${root}/full/843,/0/default.jpg`;
   c.originalUrl = `${root}/full/${r.is_public_domain === true ? '1686' : '843'},/0/default.jpg`;
   const t = obj(r.thumbnail);
   c.width = num(t.width);
@@ -463,4 +463,21 @@ export function museumPagers(get: Fetcher, text: string, opts: SourceOptions, se
   if (on('europeana')) out.push(europeanaPager(get, text, opts.keys.europeana, seen));
   if (on('harvard')) out.push(harvardPager(get, text, opts.keys.harvard, seen));
   return out;
+}
+
+/** Words worth matching: lower case, accents kept, short words and quotes dropped. */
+export function words(text: string): string[] {
+  return text.toLowerCase().replace(/["“”'’()]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+}
+
+/**
+ * Museum and archive searches match any word, so "Bob Dylan" also finds Bob Thompson. Keep a result only if its
+ * title, maker or description holds every word of a person's name, or most words of anything else.
+ */
+export function relevant(c: Candidate, query: string, person: boolean): boolean {
+  const want = words(query);
+  if (want.length === 0) return true;
+  const have = new Set(words(`${c.title} ${c.creator} ${c.description}`));
+  const hits = want.filter((w) => have.has(w)).length;
+  return person ? hits === want.length : hits >= Math.ceil(want.length / 2);
 }

@@ -79,3 +79,4 @@
   .publico-foot { padding: 12px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .publico-cell.is-skeleton { animation: none; } .publico-cell img { transition: none; } }
+.publico-cell.is-broken { visibility: hidden; }

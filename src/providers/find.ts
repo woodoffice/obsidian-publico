@@ -1,7 +1,18 @@
 import type { SubjectKind } from '../rank.ts';
 import type { Candidate, Fetcher, Pager, Subject } from '../types.ts';
-import { aicById, metById, museumPagers, type SourceOptions } from './museums.ts';
+import { aicById, metById, museumPagers, relevant, type SourceOptions } from './museums.ts';
 import { findCandidates, type FindOptions } from './wikimedia.ts';
+
+/** The same pager, keeping only results that pass the test. */
+function filtered(p: Pager, keep: (c: Candidate) => boolean): Pager {
+  return {
+    label: p.label,
+    matchedBy: p.matchedBy,
+    get done() { return p.done; },
+    set done(v: boolean) { p.done = v; },
+    next: async () => (await p.next()).filter(keep),
+  };
+}
 
 export interface FindAllResult { candidates: Candidate[]; wikidata: string; notes: string[]; more: Pager[]; kind: SubjectKind }
 
@@ -18,7 +29,8 @@ export async function findAll(get: Fetcher, subject: Subject, opts: FindOptions 
   const seen = new Set<string>();
   const typed = opts.query?.trim() ?? '';
   const text = typed || [subject.title, ...(subject.kind === 'work' ? subject.makers.slice(0, 1) : [])].join(' ');
-  const pagers = opts.museums ? museumPagers(get, text, opts, seen, subject.kind === 'person') : [];
+  const person = subject.kind === 'person';
+  const pagers = (opts.museums ? museumPagers(get, text, opts, seen, person) : []).map((p) => filtered(p, (c) => relevant(c, typed || subject.title, person && !typed)));
   const firstPages = pagers.map((p) => p.next().then((items) => { outside.push(...items); emit(); }, (err: unknown) => { p.done = true; console.warn('Publico:', p.label, err); }));
 
   const res = await findCandidates(get, subject, { ...opts, onProgress: (_stage, found) => { wm = found; emit(); } });

@@ -36,6 +36,9 @@ export class FindModal extends Modal {
   private extra: Candidate[] = [];
   private more: Pager[] = [];
   private kind: SubjectKind = 'other';
+  /** Images whose file would not load. They leave the grid. */
+  private broken = new Set<string>();
+  private repaint = 0;
   private loadingMore = false;
   private list: Candidate[] = [];
   private wikidata = '';
@@ -137,7 +140,7 @@ export class FindModal extends Modal {
 
   private ranked(list: Candidate[]): Candidate[] {
     const allowed = this.plugin.settings.licences;
-    return rank(list, this.kind).kept.filter((c) => admits(allowed, c.licenceClass));
+    return rank(list, this.kind).kept.filter((c) => admits(allowed, c.licenceClass) && !this.broken.has(c.id));
   }
 
   /** Load the next page from every listing that has more, once the grid is scrolled near its end. */
@@ -169,7 +172,7 @@ export class FindModal extends Modal {
     if (!grid) return;
     const keepFocus = grid.contains(document.activeElement);
     grid.empty();
-    this.list = [...this.ranked(this.found), ...this.extra];
+    this.list = [...this.ranked(this.found), ...this.extra.filter((c) => !this.broken.has(c.id))];
     if (this.selected >= this.list.length) this.selected = Math.max(0, this.list.length - 1);
     this.list.forEach((c, i) => this.makeCell(c, i));
     if (this.loading) for (let i = 0; i < Math.max(0, SKELETONS - this.list.length); i++) grid.createDiv('publico-cell is-skeleton');
@@ -187,6 +190,13 @@ export class FindModal extends Modal {
     const img = cell.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
     img.draggable = false;
     img.addEventListener('load', () => cell.addClass('is-loaded'));
+    img.addEventListener('error', () => {
+      this.broken.add(c.id);
+      cell.addClass('is-broken');
+      // Gather failures, then rebuild once.
+      window.clearTimeout(this.repaint);
+      this.repaint = window.setTimeout(() => this.render(), 400);
+    });
     if (isRestricted(c)) cell.createSpan({ cls: 'publico-mark', attr: { title: c.licence } });
     cell.addEventListener('mouseenter', () => this.select(i, false));
     cell.addEventListener('click', (e) => {
@@ -255,7 +265,8 @@ export class FindModal extends Modal {
     p.empty();
     if (!c) return;
     const pic = p.createDiv('publico-peek-img');
-    pic.createEl('img', { attr: { src: c.thumbUrl, alt: c.description || c.title } });
+    const img = pic.createEl('img', { attr: { src: c.thumbUrl, alt: '' } });
+    img.addEventListener('error', () => img.remove());
     const dl = p.createEl('dl', { cls: 'publico-record' });
     const row = (k: string, v: string, cls = '') => { if (!v) return; dl.createEl('dt', { text: k }); dl.createEl('dd', { text: v, cls }); };
     row('Title', c.title);
