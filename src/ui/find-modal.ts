@@ -101,7 +101,9 @@ export class FindModal extends Modal {
     for (const c of list) {
       if (c.matchedBy !== section) {
         section = c.matchedBy;
-        grid.createDiv({ cls: 'publico-section', text: SECTIONS[section] });
+        const head = grid.createDiv({ cls: 'publico-section' });
+        head.createSpan({ text: SECTIONS[section] });
+        head.createSpan({ cls: 'publico-count', text: String(list.filter((x) => x.matchedBy === section).length) });
       }
       const tile = grid.createEl('button', { cls: 'publico-tile' });
       tile.setAttr('aria-label', `${c.title}, ${c.licence}`);
@@ -119,8 +121,9 @@ export class FindModal extends Modal {
     const info = ft.createDiv('publico-info');
     if (!this.status) info.createDiv({ text: `${list.length} images · ${hidden} hidden by licence filter` });
     for (const n of this.notes) info.createDiv({ text: n, cls: 'publico-note' });
+    if (!this.status) info.addClass('has-count');
     if (!this.status && !this.searched) {
-      const more = ft.createEl('button', { text: 'Search Commons by name' });
+      const more = ft.createEl('button', { text: 'Search Commons by name', cls: 'publico-btn' });
       more.addEventListener('click', () => void this.search(this.query || undefined, true));
     }
   }
@@ -172,7 +175,7 @@ export class FindModal extends Modal {
       .addToggle((t) => t.setValue(specimen).onChange((v) => { specimen = v; }));
 
     const ft = el.createDiv('publico-footer');
-    const back = ft.createEl('button', { text: 'Back' });
+    const back = ft.createEl('button', { text: 'Back', cls: 'publico-btn' });
     back.addEventListener('click', () => { this.setTitle('Find image'); this.renderGrid(); });
     const actions = ft.createDiv('publico-actions');
     const go = async (mode: CommitMode) => {
@@ -184,8 +187,8 @@ export class FindModal extends Modal {
         new Notice('Publico could not save the image.');
       }
     };
-    actions.createEl('button', { text: 'Download only' }).addEventListener('click', () => void go('download'));
-    if (this.editor) actions.createEl('button', { text: 'Insert inline' }).addEventListener('click', () => void go('inline'));
-    actions.createEl('button', { text: 'Set as cover', cls: 'mod-cta' }).addEventListener('click', () => void go('cover'));
+    actions.createEl('button', { text: 'Download only', cls: 'publico-btn' }).addEventListener('click', () => void go('download'));
+    if (this.editor) actions.createEl('button', { text: 'Insert inline', cls: 'publico-btn' }).addEventListener('click', () => void go('inline'));
+    actions.createEl('button', { text: 'Set as cover', cls: 'publico-btn is-primary' }).addEventListener('click', () => void go('cover'));
   }
 }

@@ -1,7 +1,7 @@
 {
   "id": "publico",
   "name": "Publico",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.15.0",
   "description": "Find openly licensed images and keep their source, licence and credit with the note.",
   "author": "WOOD OFFICE",

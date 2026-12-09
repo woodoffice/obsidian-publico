@@ -1,35 +1,102 @@
-.publico-modal { width: min(920px, 94vw); }
-.publico-bar { display: flex; gap: var(--size-4-2); margin-bottom: var(--size-4-2); }
-.publico-query { flex: 1; }
-.publico-chips { display: flex; flex-wrap: wrap; gap: var(--size-4-1); margin-bottom: var(--size-4-3); }
-.publico-modal .publico-chip { border-radius: var(--radius-l); font-size: var(--font-ui-smaller); padding: 3px 12px; height: auto; box-shadow: none; background-color: transparent; border: 1px dashed var(--background-modifier-border-hover); color: var(--text-faint); text-decoration: line-through; }
-.publico-modal .publico-chip.is-on { background-color: var(--interactive-accent); border: 1px solid var(--interactive-accent); color: var(--text-on-accent); text-decoration: none; }
-.publico-modal .publico-chip:hover { border-color: var(--interactive-accent); }
-.publico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--size-4-3); max-height: 56vh; overflow-y: auto; padding: 2px; }
-.publico-tile { display: flex; flex-direction: column; align-items: stretch; padding: 0; height: auto; overflow: hidden; border-radius: var(--radius-m); background: var(--background-secondary); box-shadow: none; text-align: left; }
-.publico-tile:focus-visible, .publico-tile:hover { outline: 2px solid var(--interactive-accent); }
-.publico-tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--background-modifier-hover); }
-.publico-tile.is-small img { opacity: 0.55; }
-.publico-tile-meta { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.publico-tile-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.publico-tag { white-space: nowrap; color: var(--text-normal); }
-.publico-empty { grid-column: 1 / -1; color: var(--text-muted); padding: var(--size-4-6) 0; text-align: center; }
-.publico-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--size-4-2); margin-top: var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.publico-actions { display: flex; gap: var(--size-4-2); }
-.publico-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--size-4-4); }
-.publico-preview { width: 100%; max-height: 52vh; object-fit: contain; background: var(--background-secondary); border-radius: var(--radius-m); }
-.publico-kv { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 4px 10px; margin: 0 0 var(--size-4-2); font-size: var(--font-ui-small); }
+/* Publico. Native Obsidian surfaces, one intentional accent: Bauhaus red. */
+.publico-modal {
+  --publico-red: #d72a1f;
+  --publico-red-hover: #bf2218;
+  --publico-radius: 14px;
+  --publico-gap: 18px;
+  width: min(980px, 94vw);
+  border-radius: 20px;
+  padding: 28px 30px 24px;
+}
+.publico-modal .modal-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 18px; }
+
+.publico-bar { display: flex; gap: 10px; margin-bottom: 14px; }
+.publico-modal .publico-query {
+  flex: 1; height: 48px; padding: 0 18px; font-size: 16px;
+  border-radius: 999px; border: 1.5px solid var(--background-modifier-border-hover);
+  background: var(--background-primary-alt); box-shadow: none;
+}
+.publico-modal .publico-query:focus { border-color: var(--publico-red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--publico-red) 22%, transparent); }
+
+.publico-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
+.publico-modal .publico-chip {
+  height: 34px; padding: 0 16px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; box-shadow: none; cursor: pointer;
+  background-color: transparent; border: 1.5px solid var(--background-modifier-border-hover); color: var(--text-muted);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.publico-modal .publico-chip:hover { border-color: var(--text-muted); color: var(--text-normal); }
+.publico-modal .publico-chip.is-on { background-color: var(--publico-red); border-color: var(--publico-red); color: #fff; }
+.publico-modal .publico-chip.is-on:hover { background-color: var(--publico-red-hover); border-color: var(--publico-red-hover); }
+
+.publico-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--publico-gap); max-height: 58vh; overflow-y: auto; padding: 4px 4px 8px; margin: 0 -4px;
+}
+.publico-section {
+  grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px;
+  font-size: 15px; font-weight: 700; color: var(--text-normal); padding-top: 18px;
+}
+.publico-section:first-child { padding-top: 0; }
+.publico-count { font-size: 13px; font-weight: 600; color: var(--publico-red); font-variant-numeric: tabular-nums; }
+
+.publico-modal .publico-tile {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; height: auto;
+  border-radius: var(--publico-radius); overflow: hidden; text-align: left; cursor: pointer;
+  background: var(--background-secondary); box-shadow: 0 0 0 1px var(--background-modifier-border);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.publico-modal .publico-tile:hover, .publico-modal .publico-tile:focus-visible {
+  transform: translateY(-2px); box-shadow: 0 0 0 2px var(--publico-red), 0 10px 24px rgba(0, 0, 0, 0.28); outline: none;
+}
+.publico-tile img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: var(--background-modifier-hover); }
+.publico-tile.is-small img { opacity: 0.45; }
+.publico-tile-meta { display: grid; gap: 6px; padding: 10px 12px 12px; }
+.publico-tile-title { font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.publico-tag {
+  justify-self: start; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal);
+}
+.publico-tile.is-restricted .publico-tag { background: color-mix(in srgb, var(--publico-red) 18%, transparent); color: var(--publico-red); }
+.publico-empty { grid-column: 1 / -1; color: var(--text-muted); padding: 48px 0; text-align: center; font-size: 15px; }
+
+.publico-footer {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted); font-size: 13px;
+}
+.publico-info { display: grid; gap: 4px; }
+.publico-note { color: var(--text-normal); display: flex; align-items: center; gap: 8px; }
+.publico-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--publico-red); flex: none; }
+.publico-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.publico-modal .publico-btn {
+  height: 42px; padding: 0 22px; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer;
+  background: var(--background-modifier-hover); color: var(--text-normal); border: 0; box-shadow: none;
+}
+.publico-modal .publico-btn:hover { background: var(--background-modifier-active-hover); }
+.publico-modal .publico-btn.is-primary { background: var(--publico-red); color: #fff; }
+.publico-modal .publico-btn.is-primary:hover { background: var(--publico-red-hover); }
+
+.publico-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; }
+.publico-preview { width: 100%; max-height: 56vh; object-fit: contain; background: var(--background-secondary); border-radius: var(--publico-radius); }
+.publico-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 14px; margin: 0 0 12px; font-size: 14px; }
 .publico-kv dt { color: var(--text-muted); }
 .publico-kv dd { margin: 0; overflow-wrap: anywhere; }
-.publico-link { font-size: var(--font-ui-small); }
-.publico-diff { margin-top: var(--size-4-3); padding: var(--size-4-2) var(--size-4-3); background: var(--background-secondary); border-radius: var(--radius-s); font-family: var(--font-monospace); font-size: var(--font-ui-smaller); line-height: 1.8; overflow-wrap: anywhere; }
-.publico-diff-add, .publico-diff-replace { color: var(--color-green); }
-.publico-diff-keep { color: var(--text-muted); }
-.publico-mini { margin-left: 8px; padding: 0 6px; height: auto; font-size: var(--font-ui-smaller); }
-.publico-undo { margin-left: 6px; }
-@media (max-width: 640px) { .publico-split { grid-template-columns: 1fr; } }
-.publico-section { grid-column: 1 / -1; font-size: var(--font-ui-smaller); color: var(--text-muted); font-weight: var(--font-semibold); padding-top: var(--size-4-2); }
-.publico-section:first-child { padding-top: 0; }
-.publico-info { display: grid; gap: 2px; }
-.publico-note { color: var(--text-warning); }
-.publico-tile.is-restricted .publico-tag { color: var(--text-warning); }
+.publico-link { font-size: 13px; color: var(--publico-red); }
+.publico-diff {
+  margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: var(--background-secondary);
+  font-family: var(--font-monospace); font-size: 12.5px; line-height: 1.9; overflow-wrap: anywhere;
+}
+.publico-diff-add, .publico-diff-replace { color: var(--text-normal); }
+.publico-diff-add::first-letter, .publico-diff-replace::first-letter { color: var(--publico-red); font-weight: 700; }
+.publico-diff-keep { color: var(--text-faint); }
+.publico-modal .publico-mini { margin-left: 8px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; box-shadow: none; }
+.publico-modal .setting-item { padding: 16px 0 0; border-top: 0; }
+.publico-modal .checkbox-container.is-enabled { background-color: var(--publico-red); }
+.publico-undo { margin-left: 8px; border-radius: 999px; }
+@media (max-width: 640px) {
+  .publico-modal { padding: 20px 18px 18px; }
+  .publico-split { grid-template-columns: 1fr; }
+  .publico-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .publico-modal .publico-tile { transition: none; } .publico-modal .publico-tile:hover { transform: none; } }
