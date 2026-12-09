@@ -128,6 +128,35 @@ export async function commonsCategory(get: Fetcher, category: string, limit = 24
   return pagesOf(res).map((p) => candidateFromCommons(p, 'category', wikidata)).filter((c): c is Candidate => c !== null);
 }
 
+/** One Commons listing read a page at a time, for infinite scroll. Shares a seen set so pages never repeat images. */
+export class Pager {
+  done = false;
+  private cont: Record<string, string> | null = null;
+  private get: Fetcher;
+  private params: Record<string, string>;
+  readonly matchedBy: MatchSource;
+  private seen: Set<string>;
+  private wikidata: string;
+  constructor(get: Fetcher, params: Record<string, string>, matchedBy: MatchSource, seen: Set<string>, wikidata = '') {
+    this.get = get; this.params = params; this.matchedBy = matchedBy; this.seen = seen; this.wikidata = wikidata;
+  }
+
+  async next(): Promise<Candidate[]> {
+    if (this.done) return [];
+    const res = obj(await this.get(query(COMMONS_API, { action: 'query', ...this.params, ...INFO_PARAMS, ...(this.cont ?? {}) })));
+    const cont = obj(res.continue);
+    const keys = Object.keys(cont);
+    this.cont = keys.length ? Object.fromEntries(keys.map((k) => [k, str(cont[k])])) : null;
+    if (!this.cont) this.done = true;
+    const out: Candidate[] = [];
+    for (const c of ordered(res, this.matchedBy, this.wikidata)) if (!this.seen.has(c.id)) { this.seen.add(c.id); out.push(c); }
+    return out;
+  }
+}
+
+const searchParams = (text: string, limit: number) => ({ generator: 'search', gsrsearch: `${text} filetype:bitmap|drawing`, gsrnamespace: '6', gsrlimit: String(limit) });
+const categoryParams = (category: string, limit: number) => ({ generator: 'categorymembers', gcmtitle: `Category:${category.replace(/^Category:/i, '')}`, gcmtype: 'file', gcmlimit: String(limit) });
+
 function claimValues(claims: Json, property: string): string[] {
   const list = claims[property];
   if (!Array.isArray(list)) return [];
@@ -159,7 +188,7 @@ export interface FindOptions { lang: string; limit: number; query?: string; sear
 
 export type Stage = 'wikipedia' | 'wikidata' | 'depicts' | 'creator' | 'category' | 'search';
 
-export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean }
+export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean; more: Pager[] }
 
 /**
  * Strongest evidence first: the note's Wikidata image, its Wikipedia lead image, then Commons files
@@ -204,22 +233,22 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
     add(lead);
   }
   done('wikipedia');
+  const pagers: Pager[] = [];
+  // Pagers mark what they return as seen, so their results go straight in.
+  const firstPage = async (pager: Pager, stage: Stage) => { pagers.push(pager); out.push(...await safe(pager.next(), [])); done(stage); };
   if (deep && qid) {
-    add(await safe(commonsSearch(get, `haswbstatement:P180=${qid}`, opts.limit, 'depicts'), []));
-    done('depicts');
-    add(await safe(commonsSearch(get, `haswbstatement:P170=${qid}`, opts.limit, 'creator'), []));
-    done('creator');
-    if (item.category) add(await safe(commonsCategory(get, item.category, opts.limit), []));
-    done('category');
+    await firstPage(new Pager(get, searchParams(`haswbstatement:P180=${qid}`, opts.limit), 'depicts', seen, qid), 'depicts');
+    if (item.category) await firstPage(new Pager(get, categoryParams(item.category, opts.limit), 'category', seen, qid), 'category');
+    await firstPage(new Pager(get, searchParams(`haswbstatement:P170=${qid}`, opts.limit), 'creator', seen, qid), 'creator');
   }
   let searched = false;
-  if (manual) {
-    add(await commonsSearch(get, manual, opts.limit));
-    searched = true;
-  } else if (opts.search === 'always' || (opts.search === 'auto' && out.length < 3)) {
-    add(await commonsSearch(get, [`"${subject.title}"`, ...subject.makers.slice(0, 1)].join(' '), opts.limit));
+  const text = manual || (opts.search === 'always' || (opts.search === 'auto' && out.length < 3) ? [`"${subject.title}"`, ...subject.makers.slice(0, 1)].join(' ') : '');
+  if (text) {
+    const pager = new Pager(get, searchParams(text, opts.limit), 'search', seen);
+    pagers.push(pager);
+    out.push(...(manual ? await pager.next() : await safe(pager.next(), [])));
     searched = true;
   }
   if (searched) done('search');
-  return { candidates: out, wikidata: qid, notes, searched };
+  return { candidates: out, wikidata: qid, notes, searched, more: pagers.filter((p) => !p.done) };
 }

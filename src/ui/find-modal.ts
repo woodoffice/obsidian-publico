@@ -2,11 +2,10 @@ import { Modal, Notice, type App, type Editor, type TFile } from 'obsidian';
 import { fetchJson } from '../acquire.ts';
 import { admits } from '../licence.ts';
 import type PublicoPlugin from '../main.ts';
-import { findCandidates } from '../providers/wikimedia.ts';
+import { findCandidates, type Pager } from '../providers/wikimedia.ts';
 import { rank } from '../rank.ts';
 import type { Candidate, MatchSource } from '../types.ts';
 
-const MAX = 150;
 const SKELETONS = 14;
 
 const SOURCE: Record<MatchSource, string> = {
@@ -29,6 +28,10 @@ function isRestricted(c: Candidate): boolean {
  */
 export class FindModal extends Modal {
   private found: Candidate[] = [];
+  /** Pages loaded by scrolling. Each is ranked on its own and appended, so nothing already on screen moves. */
+  private extra: Candidate[] = [];
+  private more: Pager[] = [];
+  private loadingMore = false;
   private list: Candidate[] = [];
   private wikidata = '';
   private loading = false;
@@ -79,6 +82,7 @@ export class FindModal extends Modal {
     });
     const body = el.createDiv('publico-body');
     this.gridEl = body.createDiv('publico-grid');
+    this.gridEl.addEventListener('scroll', () => this.maybeMore(), { passive: true });
     this.gridEl.addEventListener('keydown', (e) => {
       if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); this.togglePeek(); }
     });
@@ -98,6 +102,9 @@ export class FindModal extends Modal {
     this.loading = true;
     this.error = '';
     this.found = [];
+    this.extra = [];
+    this.more = [];
+    this.loadingMore = false;
     this.selected = 0;
     if (this.peeking) this.togglePeek();
     this.render();
@@ -108,6 +115,7 @@ export class FindModal extends Modal {
       });
       if (run !== this.run) return;
       this.found = res.candidates;
+      this.more = res.more;
       if (res.wikidata) this.wikidata = res.wikidata;
     } catch (err) {
       if (run !== this.run) return;
@@ -116,6 +124,36 @@ export class FindModal extends Modal {
     }
     this.loading = false;
     this.render();
+    this.maybeMore();
+  }
+
+  private ranked(list: Candidate[]): Candidate[] {
+    const allowed = this.plugin.settings.licences;
+    return rank(list, this.plugin.subject(this.file).kind).kept.filter((c) => admits(allowed, c.licenceClass));
+  }
+
+  /** Load the next page from every listing that has more, once the grid is scrolled near its end. */
+  private maybeMore(): void {
+    const g = this.gridEl;
+    if (!g || this.loading || this.loadingMore || this.peeking) return;
+    const open = this.more.filter((m) => !m.done);
+    if (open.length === 0) return;
+    if (g.scrollTop + g.clientHeight < g.scrollHeight - 600) return;
+    const run = this.run;
+    this.loadingMore = true;
+    this.renderFoot();
+    void Promise.all(open.map((m) => m.next().catch(() => { m.done = true; return [] as Candidate[]; }))).then((pages) => {
+      if (run !== this.run) return;
+      const fresh = this.ranked(pages.flat());
+      const start = this.list.length;
+      this.extra.push(...fresh);
+      this.list.push(...fresh);
+      fresh.forEach((c, n) => this.makeCell(c, start + n));
+      this.loadingMore = false;
+      this.renderFoot();
+      // A short page may leave the grid unscrollable; keep going until it fills or runs out.
+      window.setTimeout(() => this.maybeMore(), 0);
+    });
   }
 
   private render(): void {
@@ -123,32 +161,31 @@ export class FindModal extends Modal {
     if (!grid) return;
     const keepFocus = grid.contains(document.activeElement);
     grid.empty();
-    const { kept } = rank(this.found, this.plugin.subject(this.file).kind);
-    const allowed = this.plugin.settings.licences;
-    this.list = kept.filter((c) => admits(allowed, c.licenceClass)).slice(0, MAX);
+    this.list = [...this.ranked(this.found), ...this.extra];
     if (this.selected >= this.list.length) this.selected = Math.max(0, this.list.length - 1);
-
-    this.list.forEach((c, i) => {
-      const cell = grid.createDiv({ cls: 'publico-cell', attr: { role: 'button' } });
-      if (i === 0) cell.addClass('is-lead');
-      cell.toggleClass('is-selected', i === this.selected);
-      cell.setAttr('aria-label', `${c.title}, ${c.licence}`);
-      cell.tabIndex = i === this.selected ? 0 : -1;
-      const img = cell.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
-      img.draggable = false;
-      img.addEventListener('load', () => cell.addClass('is-loaded'));
-      if (isRestricted(c)) cell.createSpan({ cls: 'publico-mark', attr: { title: c.licence } });
-      cell.addEventListener('mouseenter', () => this.select(i, false));
-      cell.addEventListener('click', (e) => {
-        this.select(i, false);
-        if (e.metaKey || e.ctrlKey || e.altKey) { if (!this.peeking) this.togglePeek(); }
-        else this.choose();
-      });
-    });
+    this.list.forEach((c, i) => this.makeCell(c, i));
     if (this.loading) for (let i = 0; i < Math.max(0, SKELETONS - this.list.length); i++) grid.createDiv('publico-cell is-skeleton');
     if (!this.loading && this.list.length === 0) grid.createDiv({ cls: 'publico-empty', text: this.error || 'Nothing found. Try another name.' });
     if (keepFocus) this.focusGrid();
     this.renderFoot();
+  }
+
+  private makeCell(c: Candidate, i: number): void {
+    const cell = this.gridEl.createDiv({ cls: 'publico-cell', attr: { role: 'button' } });
+    if (i === 0) cell.addClass('is-lead');
+    cell.toggleClass('is-selected', i === this.selected);
+    cell.setAttr('aria-label', `${c.title}, ${c.licence}`);
+    cell.tabIndex = i === this.selected ? 0 : -1;
+    const img = cell.createEl('img', { attr: { src: c.thumbUrl, alt: '', loading: 'lazy' } });
+    img.draggable = false;
+    img.addEventListener('load', () => cell.addClass('is-loaded'));
+    if (isRestricted(c)) cell.createSpan({ cls: 'publico-mark', attr: { title: c.licence } });
+    cell.addEventListener('mouseenter', () => this.select(i, false));
+    cell.addEventListener('click', (e) => {
+      this.select(i, false);
+      if (e.metaKey || e.ctrlKey || e.altKey) { if (!this.peeking) this.togglePeek(); }
+      else this.choose();
+    });
   }
 
   private cells(): HTMLElement[] {
@@ -231,6 +268,7 @@ export class FindModal extends Modal {
     const c = this.list[this.selected];
     const left = f.createDiv('publico-foot-left');
     if (this.loading && !c) left.setText('Searching…');
+    else if (this.loadingMore) left.setText('Loading more…');
     else if (c) left.setText(c.title);
     else left.setText('');
     const right = f.createDiv('publico-foot-right');

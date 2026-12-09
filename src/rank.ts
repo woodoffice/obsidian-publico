@@ -3,7 +3,9 @@ import type { Candidate, MatchSource } from './types.ts';
 export type SubjectKind = 'person' | 'work' | 'other';
 
 const JUNK = /screenshot|screen shot|bildschirmfoto|logo|wordmark|\bflag\b|coat of arms|wappen|signature|unterschrift|\bicon\b|\bmap\b|locator|diagram|qr code|barcode|\bstamp\b|banknote/i;
-const PERSON_HINT = /portrait|porträt|photograph of|\bphoto\b|bildnis/i;
+const PERSON_HINT = /portrait|porträt|photograph of|\bphoto\b|bildnis|performing|in concert|\blive\b|on stage|interview|\bin (1[89]|20)\d\d\b/i;
+// Things named after a person, or about them, that are not pictures of them.
+const ABOUT_NOT_OF = /\brecord\b|\bsingle\b|\blabel\b|vinyl|\b45\b|\brpm\b|album|\bsleeve\b|\bcd\b|exhibition|exposition|ausstellung|museum|\bstore\b|\bshop\b|\bdrive\b|\bstreet\b|\bavenue\b|\bstraße\b|\bstrasse\b|\bgatan\b|\bsign\b|plaque|poster|\bstatue\b|\bbust\b|mural|graffiti|\bgrave\b|tomb|memorial|monument|\bhouse\b|birthplace|ticket|\bbook\b|cover of|magazine|newspaper|stamp|coin/i;
 
 /** Things that are almost never the image a note wants. */
 export function junkReason(c: Candidate, minSide = 300): string | null {
@@ -28,7 +30,10 @@ const BASE: Record<SubjectKind, Record<MatchSource, number>> = {
 export function score(c: Candidate, kind: SubjectKind): number {
   let s = BASE[kind][c.matchedBy];
   const text = `${c.title} ${c.description}`;
-  if (kind === 'person' && PERSON_HINT.test(text)) s += 8;
+  if (kind === 'person') {
+    if (ABOUT_NOT_OF.test(text)) s -= 70; // below even the name search
+    else if (PERSON_HINT.test(text)) s += 8;
+  }
   if (c.mime === 'image/jpeg' || c.mime === 'image/tiff') s += 3; // photographs and scans over drawings and graphics
   if (c.mime === 'image/png' || c.mime === 'image/gif') s -= 6;
   const px = c.width * c.height;

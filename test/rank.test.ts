@@ -38,3 +38,13 @@ void test('note types map to subject kinds', () => {
   assert.equal(kindFromType('place'), 'other');
   assert.equal(kindFromType(undefined), 'other');
 });
+
+void test('for a person, things named after them sink below photos of them', () => {
+  const list = [
+    c({ id: 'label', matchedBy: 'depicts', title: 'Like a Rolling Stone 45 rpm label' }),
+    c({ id: 'drive', matchedBy: 'depicts', title: 'Bob Dylan Drive sign' }),
+    c({ id: 'concert', matchedBy: 'search', title: 'Bob Dylan performing in 1984' }),
+    c({ id: 'photo', matchedBy: 'depicts', title: 'Bob Dylan and Joan Baez' }),
+  ];
+  assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['photo', 'concert', 'label', 'drive']);
+});

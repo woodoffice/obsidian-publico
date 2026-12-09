@@ -33,7 +33,7 @@ void test('helpers clean HTML and file names', () => {
   assert.equal(fileTitle('Lion Man.jpg'), 'File:Lion Man.jpg');
 });
 
-void test('find orders Wikidata, Wikipedia, depicts, creator, category, then search, and notes a non-free lead image', async () => {
+void test('find orders Wikidata, Wikipedia, depicts, category, creator, then search, and notes a non-free lead image', async () => {
   const get = async (url: string) => {
     const u = new URL(url);
     const p = u.searchParams;
@@ -52,12 +52,13 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
   };
   const res = await findCandidates(get, { title: 'Anni Albers', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 10, search: 'always' });
   assert.equal(res.wikidata, 'Q7', 'QID learned from the Wikipedia article');
-  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg', 'File:Portrait.jpg', 'File:Weaving.jpg', 'File:Cat.jpg', 'File:S1.jpg', 'File:S2.jpg']);
-  assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'wikipedia', 'depicts', 'creator', 'category', 'search', 'search']);
+  assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg', 'File:Portrait.jpg', 'File:Cat.jpg', 'File:Weaving.jpg', 'File:S1.jpg', 'File:S2.jpg']);
+  assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'wikipedia', 'depicts', 'category', 'creator', 'search', 'search']);
   const fair = res.candidates[1];
   assert.equal(fair.licence, 'Non-free');
   assert.equal(fair.licenceClass, 'restricted');
   assert.equal(res.notes.length, 1);
+  assert.deepEqual(res.more.map((m) => m.matchedBy), [], 'single pages with no continue token are finished');
 
   const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 10, search: 'never', deep: false });
   assert.deepEqual(quick.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg'], 'quick grab uses only the direct matches; the licence filter decides later');
@@ -95,4 +96,23 @@ void test('credits are cleaned of footnote marks, links and clock times', async 
   assert.equal(plainText('J R, https://www.flickr.com/photos/1/2/'), 'J R');
   assert.equal(cleanDate('2008-01-02 16:24:49'), '2008-01-02');
   assert.equal(cleanDate('about 1900'), 'about 1900');
+});
+
+void test('a pager reads the next page with the continue token and never repeats an image', async () => {
+  const offsets: string[] = [];
+  const get = async (url: string) => {
+    const p = new URL(url).searchParams;
+    if (p.get('generator') !== 'search') return {};
+    const off = p.get('gsroffset') ?? '0';
+    offsets.push(off);
+    if (off === '0') return { continue: { gsroffset: '2', continue: 'gsroffset||' }, query: { pages: [page('File:A.jpg', 'CC0', { index: 1 }), page('File:B.jpg', 'CC0', { index: 2 })] } };
+    return { query: { pages: [page('File:B.jpg', 'CC0', { index: 3 }), page('File:C.jpg', 'CC0', { index: 4 })] } };
+  };
+  const res = await findCandidates(get, { title: 'X', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 2, search: 'always', deep: false });
+  assert.deepEqual(res.candidates.map((c) => c.id), ['File:A.jpg', 'File:B.jpg']);
+  assert.equal(res.more.length, 1);
+  const next = await res.more[0].next();
+  assert.deepEqual(next.map((c) => c.id), ['File:C.jpg']);
+  assert.ok(res.more[0].done);
+  assert.deepEqual(offsets, ['0', '2']);
 });
