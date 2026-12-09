@@ -183,7 +183,8 @@ export async function wikidataItem(get: Fetcher, qid: string): Promise<WikidataI
     occupations: ids('P106'),
     located: has('P625'),
     dated: has('P580') || has('P585') || has('P571'),
-    images: claimValues(claims, 'P18'),
+    // P18 image, then for places the locator map (P242) and flag (P41).
+    images: [...claimValues(claims, 'P18'), ...(human ? [] : [...claimValues(claims, 'P242').slice(0, 1), ...claimValues(claims, 'P41').slice(0, 1)])],
     category: claimValues(claims, 'P373')[0] ?? '',
     human,
     made: Array.isArray(claims.P170) && claims.P170.length > 0,

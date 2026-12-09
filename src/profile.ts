@@ -21,6 +21,7 @@ export const ROUTES: Record<Profile, SourceId[]> = {
 export function rankKind(p: Profile): SubjectKind {
   if (p === 'person' || p === 'artist') return 'person';
   if (p === 'artwork' || p === 'media') return 'work';
+  if (p === 'place') return 'place';
   return 'other';
 }
 

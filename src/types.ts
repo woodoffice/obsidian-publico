@@ -40,7 +40,7 @@ export interface Subject {
   wikipediaTitle: string;
   wikipediaLang: string;
   makers: string[];
-  kind: 'person' | 'work' | 'other';
+  kind: 'person' | 'work' | 'place' | 'other';
   /** What the note's own properties say it is about, if anything. */
   hint?: import('./profile.ts').Profile | '';
 }

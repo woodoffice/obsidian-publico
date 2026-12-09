@@ -35,7 +35,7 @@ void test('note types map to subject kinds', () => {
   assert.equal(kindFromType('person'), 'person');
   assert.equal(kindFromType('building'), 'work');
   assert.equal(kindFromType('painting'), 'work');
-  assert.equal(kindFromType('place'), 'other');
+  assert.equal(kindFromType('place'), 'place');
   assert.equal(kindFromType(undefined), 'other');
 });
 
@@ -48,4 +48,14 @@ void test('for a person, things named after them sink below photos of them', () 
     c({ id: 'single', matchedBy: 'depicts', title: 'Bob Dylan Knockin on Heavens Door', tags: 'Bob Dylan singles · Knockin\' on Heaven\'s Door' }),
   ];
   assert.deepEqual(rank(list, 'person').kept.map((x) => x.id), ['photo', 'concert', 'label', 'drive', 'single']);
+});
+
+void test('for a place, its map and category beat photos merely taken there', () => {
+  const list = [
+    c({ id: 'butterfly', matchedBy: 'depicts', title: 'Skipper butterfly' }),
+    c({ id: 'map', matchedBy: 'wikidata', title: 'USA orthographic map', mime: 'image/png' }),
+    c({ id: 'skyline', matchedBy: 'category', title: 'Lower Manhattan' }),
+  ];
+  assert.deepEqual(rank(list, 'place').kept.map((x) => x.id), ['map', 'skyline', 'butterfly']);
+  assert.equal(kindFromType('place'), 'place');
 });

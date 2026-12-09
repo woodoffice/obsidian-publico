@@ -1,6 +1,6 @@
 import type { Candidate, MatchSource } from './types.ts';
 
-export type SubjectKind = 'person' | 'work' | 'other';
+export type SubjectKind = 'person' | 'work' | 'place' | 'other';
 
 const JUNK = /screenshot|screen shot|bildschirmfoto|logo|wordmark|\bflag\b|coat of arms|wappen|signature|unterschrift|\bicon\b|\bmap\b|locator|diagram|qr code|barcode|\bstamp\b|banknote/i;
 const PERSON_HINT = /portrait|porträt|photograph of|\bphoto\b|bildnis|performing|in concert|\blive\b|on stage|interview|\bin (1[89]|20)\d\d\b/i;
@@ -10,7 +10,8 @@ const ABOUT_NOT_OF = /\bsingles?\b|\brecords\b|discography|record label|columbia
 /** Things that are almost never the image a note wants. */
 export function junkReason(c: Candidate, minSide = 300): string | null {
   const text = `${c.id} ${c.title} ${c.description}`;
-  if (JUNK.test(text)) return 'not a picture of the subject';
+  // The note's own Wikidata or Wikipedia image is trusted, even a map or a flag: for a place that is often right.
+  if (JUNK.test(text) && c.matchedBy !== 'wikidata' && c.matchedBy !== 'wikipedia') return 'not a picture of the subject';
   // The note's own Wikipedia or Wikidata image is kept however small: non-free portraits are kept low-resolution on purpose.
   const own = c.matchedBy === 'wikipedia' || c.matchedBy === 'wikidata';
   if (!own && c.width && c.height && Math.min(c.width, c.height) < minSide) return 'too small';
@@ -26,6 +27,8 @@ const BASE: Record<SubjectKind, Record<MatchSource, number>> = {
   person: { wikipedia: 100, wikidata: 96, 'museum-id': 90, depicts: 80, category: 60, archive: 55, creator: 45, museum: 40, openverse: 30, search: 20 },
   // A work's best image is the museum's own scan, reached through its ID on Wikidata.
   work: { 'museum-id': 102, wikidata: 100, wikipedia: 96, depicts: 85, museum: 70, category: 60, archive: 45, creator: 40, openverse: 30, search: 20 },
+  // Anything photographed in a place is tagged as showing it, so 'depicts' says little. Its maps and category say more.
+  place: { wikidata: 100, wikipedia: 96, 'museum-id': 90, category: 70, archive: 60, search: 50, openverse: 45, museum: 40, depicts: 30, creator: 20 },
   other: { 'museum-id': 100, wikidata: 100, wikipedia: 96, depicts: 80, museum: 60, category: 60, archive: 50, creator: 50, openverse: 30, search: 20 },
 };
 
@@ -61,5 +64,6 @@ export function kindFromType(type: unknown): SubjectKind {
   const t = typeof type === 'string' ? type : '';
   if (/^person$|^people$/i.test(t)) return 'person';
   if (WORK_TYPES.test(t)) return 'work';
+  if (/place|building|institution|city|country|region|site/i.test(t)) return 'place';
   return 'other';
 }
