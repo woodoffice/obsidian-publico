@@ -95,15 +95,44 @@ export function restore(fm: Record<string, unknown>, previous: Record<string, un
   }
 }
 
-/** The ^specimen block appended to a note on request. One caption, one place. */
-export function specimenBlock(assetPath: string, c: Candidate, notClearedLabel: string): string {
+export type SpecimenPosition = 'top' | 'end';
+
+function captionFor(c: Candidate, notClearedLabel: string): string {
   const credit = creditLine(c);
   const source = c.sourcePage ? ` [Source](${c.sourcePage}).` : '';
-  return [
-    `![[${assetPath}]]`,
-    '',
-    '^specimen',
-    '',
-    `*${credit || 'Credit unknown'}.*${source} **Image licence:** ${c.licence}. **Commercial use:** ${notClearedLabel}.`,
-  ].join('\n');
+  return `*${credit || 'Credit unknown'}.*${source} **Image licence:** ${c.licence}. **Commercial use:** ${notClearedLabel}.`;
+}
+
+/** The ^specimen block: the embed, its block ID and, if wanted, one caption line. */
+export function specimenBlock(assetPath: string, c: Candidate, notClearedLabel: string, caption = true): string {
+  const lines = [`![[${assetPath}]]`, '', '^specimen'];
+  if (caption) lines.push('', captionFor(c, notClearedLabel));
+  return lines.join('\n');
+}
+
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
+function linkTarget(link: string): string {
+  return link.replace(/^\[\[|\]\]$/g, '').split('|')[0].split('#')[0].trim();
+}
+
+/**
+ * Put the specimen in the note body. If a ^specimen block already embeds the old cover, point it at the new file.
+ * If the note has some other ^specimen block, leave the body alone. Otherwise insert under the properties or at the end.
+ */
+export function placeSpecimen(text: string, assetPath: string, oldCover: string, c: Candidate, opts: { position: SpecimenPosition; caption: boolean; notCleared: string }): string {
+  const existing = text.match(/!\[\[([^\]]+)\]\]\s*\n(?:\s*\n)?\^specimen\b/);
+  if (existing) {
+    const old = linkTarget(oldCover);
+    const target = linkTarget(existing[1]);
+    if (!old || (target !== old && !old.endsWith(`/${target}`) && !target.endsWith(`/${old}`))) return text;
+    return text.replace(existing[0], existing[0].replace(existing[1], assetPath));
+  }
+  if (/\^specimen\b/.test(text)) return text;
+  const block = specimenBlock(assetPath, c, opts.notCleared, opts.caption);
+  if (opts.position === 'end') return `${text.replace(/\s*$/, '')}\n\n${block}\n`;
+  const fm = text.match(FRONTMATTER);
+  const head = fm ? fm[0].replace(/\s*$/, '\n') : '';
+  const body = text.slice(fm ? fm[0].length : 0).replace(/^\s*/, '');
+  return `${head}\n${block}\n\n${body}`;
 }

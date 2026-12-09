@@ -165,7 +165,8 @@ export class FindModal extends Modal {
     };
     drawDiff();
 
-    new Setting(el).setName('Add specimen block').setDesc('Embeds the image at the end of the note with its credit and licence.')
+    const where = this.plugin.settings.specimenPosition === 'top' ? 'under the properties' : 'at the end of the note';
+    new Setting(el).setName('Show image in the note').setDesc(`Embeds it ${where}, tagged ^specimen. An embed of the old cover is updated instead.`)
       .addToggle((t) => t.setValue(specimen).onChange((v) => { specimen = v; }));
 
     const ft = el.createDiv('publico-footer');

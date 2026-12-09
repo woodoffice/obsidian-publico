@@ -14,6 +14,8 @@ export interface PublicoSettings {
   searchByDefault: boolean;
   fillWikidata: boolean;
   specimenBlock: boolean;
+  specimenPosition: 'top' | 'end';
+  specimenCaption: boolean;
   notClearedValue: string;
 }
 
@@ -64,6 +66,8 @@ export const DEFAULT_SETTINGS: PublicoSettings = {
   searchByDefault: true,
   fillWikidata: true,
   specimenBlock: false,
+  specimenPosition: 'top',
+  specimenCaption: true,
   notClearedValue: 'not-cleared',
 };
 
@@ -96,7 +100,9 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
     language: /^[a-z-]{2,12}$/.test(language) ? language : 'en',
     searchByDefault: typeof d.searchByDefault === 'boolean' ? d.searchByDefault : true,
     fillWikidata: typeof d.fillWikidata === 'boolean' ? d.fillWikidata : true,
-    specimenBlock: typeof d.specimenBlock === 'boolean' ? d.specimenBlock : DEFAULT_SETTINGS.specimenBlock,
+    specimenBlock: typeof d.specimenBlock === 'boolean' ? d.specimenBlock : preset === 'atlas',
+    specimenPosition: d.specimenPosition === 'end' ? 'end' : 'top',
+    specimenCaption: typeof d.specimenCaption === 'boolean' ? d.specimenCaption : preset !== 'atlas',
     notClearedValue: clean(d.notClearedValue, 'not-cleared', 40) || 'not-cleared',
   };
 }
@@ -105,7 +111,7 @@ export function normalizeSettings(raw: unknown): PublicoSettings {
 export function applyPreset(s: PublicoSettings, preset: PresetName): PublicoSettings {
   const mapping = {} as Mapping;
   for (const role of ROLES) mapping[role] = { ...PRESETS[preset][role] };
-  return { ...s, preset, mapping, assetFolder: preset === 'atlas' ? '90 Assets' : '', specimenBlock: preset === 'atlas' };
+  return { ...s, preset, mapping, assetFolder: preset === 'atlas' ? '90 Assets' : '', specimenBlock: preset === 'atlas', specimenPosition: 'top', specimenCaption: preset !== 'atlas' };
 }
 
 export function allowed(s: PublicoSettings, licence: LicenceClass, width: number): boolean {

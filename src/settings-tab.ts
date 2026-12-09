@@ -38,7 +38,9 @@ export class PublicoSettingTab extends PluginSettingTab {
           { name: 'Wikipedia language', desc: 'A language code such as en, sv or ja.', control: { type: 'text', key: 'language' } },
           { name: 'Search Commons in find image', desc: 'Search Commons by name when Wikidata and Wikipedia find fewer than three images.', control: { type: 'toggle', key: 'searchByDefault' } },
           { name: 'Fill an empty Wikidata ID', desc: 'Record the Wikidata ID found through the note’s Wikipedia article.', control: { type: 'toggle', key: 'fillWikidata' } },
-          { name: 'Add specimen block', desc: 'Embed the image at the end of the note with its credit and licence, tagged ^specimen.', control: { type: 'toggle', key: 'specimenBlock' } },
+          { name: 'Show image in the note', desc: 'Embed the cover in the note body, tagged ^specimen so other notes can reuse it. If the note already embeds its old cover this way, the embed is updated.', control: { type: 'toggle', key: 'specimenBlock' } },
+          { name: 'Image position', control: { type: 'dropdown', key: 'specimenPosition', options: { top: 'Under the properties', end: 'End of the note' } }, visible: () => s().specimenBlock },
+          { name: 'Caption', desc: 'Add a line with credit, licence and commercial use under the image.', control: { type: 'toggle', key: 'specimenCaption' }, visible: () => s().specimenBlock },
         ],
       },
     ];
@@ -69,6 +71,6 @@ export class PublicoSettingTab extends PluginSettingTab {
       this.plugin.settings = normalizeSettings({ ...s, [key]: value });
     }
     await this.plugin.saveSettings();
-    if (key === 'preset' || kind === 'on') this.update();
+    if (key === 'preset' || key === 'specimenBlock' || kind === 'on') this.update();
   }
 }

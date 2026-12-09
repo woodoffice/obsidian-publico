@@ -1,7 +1,7 @@
 import { MarkdownView, Notice, Plugin, TFile, type Editor } from 'obsidian';
 import { acquire, existingAssetFor, fetchJson, trashIfUnused } from './acquire.ts';
 import { findCandidates } from './providers/wikimedia.ts';
-import { applyChanges, planChanges, proposedValues, restore, specimenBlock, type Change, type Role } from './record.ts';
+import { applyChanges, placeSpecimen, planChanges, proposedValues, restore, type Change, type Role } from './record.ts';
 import { allowed, DEFAULT_SETTINGS, normalizeSettings, type PublicoSettings } from './settings.ts';
 import { PublicoSettingTab } from './settings-tab.ts';
 import { subjectFrom } from './subject.ts';
@@ -18,7 +18,7 @@ export interface CommitOptions {
   editor?: Editor;
 }
 
-interface UndoRecord { file: TFile; previous: Record<string, unknown>; appended: string; asset: string; created: boolean }
+interface UndoRecord { file: TFile; previous: Record<string, unknown>; bodyBefore: string; bodyAfter: string; asset: string; created: boolean }
 
 export default class PublicoPlugin extends Plugin {
   settings: PublicoSettings = DEFAULT_SETTINGS;
@@ -96,17 +96,20 @@ export default class PublicoPlugin extends Plugin {
     }
     const reused = existingAssetFor(this.app, this.settings.mapping.imageSource.property, this.settings.mapping.cover.property, c.sourcePage);
     const asset = reused ? { path: reused, created: false } : await acquire(this.app, c, this.settings.assetFolder, file.path);
-    const undo: UndoRecord = { file, previous: {}, appended: '', asset: asset.path, created: asset.created };
+    const undo: UndoRecord = { file, previous: {}, bodyBefore: '', bodyAfter: '', asset: asset.path, created: asset.created };
 
     if (opts.mode === 'cover') {
+      const coverProp = this.settings.mapping.cover.property;
+      const coverValue: unknown = this.frontmatter(file)?.[coverProp];
+      const oldCover = typeof coverValue === 'string' ? coverValue : '';
       const changes = this.plan(file, c, asset.path, opts);
       await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => { undo.previous = applyChanges(fm, changes); });
       if (opts.specimen) {
-        const body = await this.app.vault.read(file);
-        if (!/\^specimen\b/.test(body)) {
-          undo.appended = `\n\n${specimenBlock(asset.path, c, this.settings.notClearedValue)}\n`;
-          await this.app.vault.process(file, (text) => text.replace(/\s*$/, '') + undo.appended);
-        }
+        await this.app.vault.process(file, (text) => {
+          const next = placeSpecimen(text, asset.path, oldCover, c, { position: this.settings.specimenPosition, caption: this.settings.specimenCaption, notCleared: this.settings.notClearedValue });
+          if (next !== text) { undo.bodyBefore = text; undo.bodyAfter = next; }
+          return next;
+        });
       }
     } else if (opts.mode === 'inline' && opts.editor) {
       opts.editor.replaceSelection(`![[${asset.path}]]\n*${c.creator || c.title}. ${c.licence}.*\n`);
@@ -124,8 +127,8 @@ export default class PublicoPlugin extends Plugin {
   }
 
   private async undo(u: UndoRecord): Promise<void> {
+    if (u.bodyAfter) await this.app.vault.process(u.file, (text) => text === u.bodyAfter ? u.bodyBefore : text);
     await this.app.fileManager.processFrontMatter(u.file, (fm: Record<string, unknown>) => restore(fm, u.previous));
-    if (u.appended) await this.app.vault.process(u.file, (text) => text.endsWith(u.appended) ? text.slice(0, -u.appended.length) + '\n' : text);
     if (u.created) window.setTimeout(() => void trashIfUnused(this.app, u.asset), 500);
     new Notice('Undone.');
   }
