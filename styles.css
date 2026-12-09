@@ -1,7 +1,8 @@
-/* Publico. Native Obsidian surfaces, one intentional accent: Bauhaus red. */
+/* Publico. Monotone, Braun-quiet: ink on paper, inverted for what is on. One accent, #f64d19, only for warnings. */
 .publico-modal {
-  --publico-red: #d72a1f;
-  --publico-red-hover: #bf2218;
+  --publico-ink: var(--text-normal);
+  --publico-paper: var(--background-primary);
+  --publico-accent: #f64d19;
   --publico-radius: 14px;
   --publico-gap: 18px;
   width: min(980px, 94vw);
@@ -16,7 +17,7 @@
   border-radius: 999px; border: 1.5px solid var(--background-modifier-border-hover);
   background: var(--background-primary-alt); box-shadow: none;
 }
-.publico-modal .publico-query:focus { border-color: var(--publico-red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--publico-red) 22%, transparent); }
+.publico-modal .publico-query:focus { border-color: var(--publico-ink); box-shadow: none; }
 
 .publico-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
 .publico-modal .publico-chip {
@@ -26,8 +27,8 @@
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .publico-modal .publico-chip:hover { border-color: var(--text-muted); color: var(--text-normal); }
-.publico-modal .publico-chip.is-on { background-color: var(--publico-red); border-color: var(--publico-red); color: #fff; }
-.publico-modal .publico-chip.is-on:hover { background-color: var(--publico-red-hover); border-color: var(--publico-red-hover); }
+.publico-modal .publico-chip.is-on { background-color: var(--publico-ink); border-color: var(--publico-ink); color: var(--publico-paper); }
+.publico-modal .publico-chip.is-on:hover { opacity: 0.85; }
 
 .publico-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
@@ -38,7 +39,7 @@
   font-size: 15px; font-weight: 700; color: var(--text-normal); padding-top: 18px;
 }
 .publico-section:first-child { padding-top: 0; }
-.publico-count { font-size: 13px; font-weight: 600; color: var(--publico-red); font-variant-numeric: tabular-nums; }
+.publico-count { font-size: 13px; font-weight: 600; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 
 .publico-modal .publico-tile {
   display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; height: auto;
@@ -47,7 +48,7 @@
   transition: transform 140ms ease, box-shadow 140ms ease;
 }
 .publico-modal .publico-tile:hover, .publico-modal .publico-tile:focus-visible {
-  transform: translateY(-2px); box-shadow: 0 0 0 2px var(--publico-red), 0 10px 24px rgba(0, 0, 0, 0.28); outline: none;
+  transform: translateY(-2px); box-shadow: 0 0 0 2px var(--publico-ink), 0 10px 24px rgba(0, 0, 0, 0.22); outline: none;
 }
 .publico-tile img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: var(--background-modifier-hover); }
 .publico-tile.is-small img { opacity: 0.45; }
@@ -57,7 +58,7 @@
   justify-self: start; font-size: 11.5px; font-weight: 700; white-space: nowrap;
   padding: 3px 9px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal);
 }
-.publico-tile.is-restricted .publico-tag { background: color-mix(in srgb, var(--publico-red) 18%, transparent); color: var(--publico-red); }
+.publico-tile.is-restricted .publico-tag { background: transparent; box-shadow: inset 0 0 0 1.5px var(--publico-accent); color: var(--publico-accent); }
 .publico-empty { grid-column: 1 / -1; color: var(--text-muted); padding: 48px 0; text-align: center; font-size: 15px; }
 
 .publico-footer {
@@ -67,32 +68,33 @@
 }
 .publico-info { display: grid; gap: 4px; }
 .publico-note { color: var(--text-normal); display: flex; align-items: center; gap: 8px; }
-.publico-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--publico-red); flex: none; }
+.publico-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--publico-accent); flex: none; }
 .publico-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .publico-modal .publico-btn {
   height: 42px; padding: 0 22px; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer;
   background: var(--background-modifier-hover); color: var(--text-normal); border: 0; box-shadow: none;
 }
 .publico-modal .publico-btn:hover { background: var(--background-modifier-active-hover); }
-.publico-modal .publico-btn.is-primary { background: var(--publico-red); color: #fff; }
-.publico-modal .publico-btn.is-primary:hover { background: var(--publico-red-hover); }
+.publico-modal .publico-btn.is-primary { background: var(--publico-ink); color: var(--publico-paper); }
+.publico-modal .publico-btn.is-primary:hover { opacity: 0.85; }
 
 .publico-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; }
 .publico-preview { width: 100%; max-height: 56vh; object-fit: contain; background: var(--background-secondary); border-radius: var(--publico-radius); }
 .publico-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 14px; margin: 0 0 12px; font-size: 14px; }
 .publico-kv dt { color: var(--text-muted); }
 .publico-kv dd { margin: 0; overflow-wrap: anywhere; }
-.publico-link { font-size: 13px; color: var(--publico-red); }
+.publico-link { font-size: 13px; color: var(--text-normal); text-decoration: underline; }
 .publico-diff {
   margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: var(--background-secondary);
   font-family: var(--font-monospace); font-size: 12.5px; line-height: 1.9; overflow-wrap: anywhere;
 }
 .publico-diff-add, .publico-diff-replace { color: var(--text-normal); }
-.publico-diff-add::first-letter, .publico-diff-replace::first-letter { color: var(--publico-red); font-weight: 700; }
+.publico-diff-add::first-letter, .publico-diff-replace::first-letter { font-weight: 700; }
 .publico-diff-keep { color: var(--text-faint); }
 .publico-modal .publico-mini { margin-left: 8px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; box-shadow: none; }
 .publico-modal .setting-item { padding: 16px 0 0; border-top: 0; }
-.publico-modal .checkbox-container.is-enabled { background-color: var(--publico-red); }
+.publico-modal .checkbox-container.is-enabled { background-color: var(--publico-ink); }
+.publico-modal .checkbox-container.is-enabled::after { background-color: var(--publico-paper); }
 .publico-undo { margin-left: 8px; border-radius: 999px; }
 @media (max-width: 640px) {
   .publico-modal { padding: 20px 18px 18px; }

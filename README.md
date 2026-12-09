@@ -2,6 +2,10 @@
 
 Every picture has a past.
 
+![Publico cover: Loïe Fuller dancing, with its source, licence and credit](artwork/publico-cover.png)
+
+*Cover photograph: Samuel Joshua Beckett, Loïe Fuller dancing, about 1900. The Metropolitan Museum of Art, public domain.*
+
 Publico finds images for the note you are in and saves them to your vault with their source, licence and credit.
 
 Pictures are easy to find. Remembering where they came from, who made them and how they may be used is harder. Publico keeps that information with the note.
