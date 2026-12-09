@@ -146,7 +146,9 @@ export async function wikipediaPage(get: Fetcher, lang: string, title: string): 
  * search: 'always' runs the text search, 'auto' only when the note's own matches found fewer than three images
  * (a name search for a person mostly returns streets and trams named after them), 'never' skips it.
  */
-export interface FindOptions { lang: string; limit: number; query?: string; search: 'always' | 'auto' | 'never'; deep?: boolean }
+export interface FindOptions { lang: string; limit: number; query?: string; search: 'always' | 'auto' | 'never'; deep?: boolean; onProgress?: (stage: Stage, found: Candidate[]) => void }
+
+export type Stage = 'wikipedia' | 'wikidata' | 'depicts' | 'creator' | 'category' | 'search';
 
 export interface FindResult { candidates: Candidate[]; wikidata: string; notes: string[]; searched: boolean }
 
@@ -160,6 +162,7 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
   const out: Candidate[] = [];
   const notes: string[] = [];
   const add = (list: Candidate[]) => { for (const c of list) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); } };
+  const done = (stage: Stage) => opts.onProgress?.(stage, [...out]);
   const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
   const deep = opts.deep ?? true;
   let qid = subject.wikidata;
@@ -173,6 +176,7 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
 
   const item = qid ? await safe(wikidataItem(get, qid), { images: [], category: '' }) : { images: [], category: '' };
   add(await safe(commonsFiles(get, item.images, 'wikidata', qid), []));
+  done('wikidata');
   if (page.image) {
     let lead = await safe(commonsFiles(get, [page.image], 'wikipedia', qid), []);
     if (lead.length === 0) {
@@ -190,10 +194,14 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
     }
     add(lead);
   }
+  done('wikipedia');
   if (deep && qid) {
     add(await safe(commonsSearch(get, `haswbstatement:P180=${qid}`, opts.limit, 'depicts'), []));
+    done('depicts');
     add(await safe(commonsSearch(get, `haswbstatement:P170=${qid}`, opts.limit, 'creator'), []));
+    done('creator');
     if (item.category) add(await safe(commonsCategory(get, item.category, opts.limit), []));
+    done('category');
   }
   let searched = false;
   if (manual) {
@@ -203,5 +211,6 @@ export async function findCandidates(get: Fetcher, subject: Subject, opts: FindO
     add(await commonsSearch(get, [`"${subject.title}"`, ...subject.makers.slice(0, 1)].join(' '), opts.limit));
     searched = true;
   }
+  if (searched) done('search');
   return { candidates: out, wikidata: qid, notes, searched };
 }

@@ -1,3 +1,4 @@
+import { kindFromType } from './rank.ts';
 import type { Subject } from './types.ts';
 
 function first(value: unknown): string {
@@ -36,5 +37,6 @@ export function subjectFrom(basename: string, fm: Record<string, unknown> | unde
     wikipediaTitle: wp?.title ?? '',
     wikipediaLang: wp?.lang ?? '',
     makers,
+    kind: kindFromType(data.type),
   };
 }

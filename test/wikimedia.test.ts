@@ -50,7 +50,7 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
     if (titles === 'File:Fairuse.jpg') return { query: { pages: [{ title: 'File:Fairuse.jpg', missing: true }] } };
     return {};
   };
-  const res = await findCandidates(get, { title: 'Anni Albers', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: 'always' });
+  const res = await findCandidates(get, { title: 'Anni Albers', wikidata: '', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 10, search: 'always' });
   assert.equal(res.wikidata, 'Q7', 'QID learned from the Wikipedia article');
   assert.deepEqual(res.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg', 'File:Portrait.jpg', 'File:Weaving.jpg', 'File:Cat.jpg', 'File:S1.jpg', 'File:S2.jpg']);
   assert.deepEqual(res.candidates.map((c) => c.matchedBy), ['wikidata', 'wikipedia', 'depicts', 'creator', 'category', 'search', 'search']);
@@ -59,7 +59,7 @@ void test('find orders Wikidata, Wikipedia, depicts, creator, category, then sea
   assert.equal(fair.licenceClass, 'restricted');
   assert.equal(res.notes.length, 1);
 
-  const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 10, search: 'never', deep: false });
+  const quick = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 10, search: 'never', deep: false });
   assert.deepEqual(quick.candidates.map((c) => c.id), ['File:Wd.jpg', 'File:Fairuse.jpg'], 'quick grab uses only the direct matches; the licence filter decides later');
 });
 
@@ -70,7 +70,7 @@ void test('a typed query still shows the note matches first, then searches for t
     if (p.get('generator') === 'search') searches.push(p.get('gsrsearch') ?? '');
     return { query: { pages: [] } };
   };
-  await findCandidates(get, { title: 'X', wikidata: 'Q1', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 5, search: 'auto', query: 'bauhaus chair' });
+  await findCandidates(get, { title: 'X', wikidata: 'Q1', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 5, search: 'auto', query: 'bauhaus chair' });
   assert.deepEqual(searches, ['haswbstatement:P180=Q1 filetype:bitmap|drawing', 'haswbstatement:P170=Q1 filetype:bitmap|drawing', 'bauhaus chair filetype:bitmap|drawing']);
 });
 
@@ -84,7 +84,7 @@ void test('auto search skips the name search when the note already matched, and 
     if (p.get('gsrsearch')?.startsWith('haswbstatement:P170')) return { query: { pages: [page('File:A.jpg', 'CC0'), page('File:B.jpg', 'CC0'), page('File:C.jpg', 'CC0')] } };
     return { query: { pages: [] } };
   };
-  const res = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [] }, { lang: 'en', limit: 5, search: 'auto', query: 'anni albers' });
+  const res = await findCandidates(get, { title: 'Anni Albers', wikidata: 'Q7', wikipediaTitle: '', wikipediaLang: '', makers: [], kind: 'other' as const }, { lang: 'en', limit: 5, search: 'auto', query: 'anni albers' });
   assert.equal(res.searched, false, 'typing the title is not a new query, and three matches are enough');
   assert.ok(urls.some((u) => u.host === 'en.wikipedia.org' && u.searchParams.get('pilicense') === 'any'));
 });

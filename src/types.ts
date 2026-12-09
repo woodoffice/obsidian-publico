@@ -35,6 +35,7 @@ export interface Subject {
   wikipediaTitle: string;
   wikipediaLang: string;
   makers: string[];
+  kind: 'person' | 'work' | 'other';
 }
 
 export type Fetcher = (url: string) => Promise<unknown>;
