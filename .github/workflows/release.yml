@@ -1,7 +1,11 @@
 name: Release
 
+# Releases itself: a push to main that changes the version in manifest.json publishes that version
+# if it has no release yet. Pushing a tag by hand still works.
 on:
   push:
+    branches: [main]
+    paths: [manifest.json, .github/workflows/release.yml]
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
 
@@ -15,28 +19,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Read version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./manifest.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "$version" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.exists == 'false'
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run lint
-      - run: npm test
+      - if: steps.v.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.v.outputs.exists == 'false'
+        run: npm run build
+      - if: steps.v.outputs.exists == 'false'
+        run: npm run lint
+      - if: steps.v.outputs.exists == 'false'
+        run: npm test
       - name: Check release version
+        if: steps.v.outputs.exists == 'false'
         env:
-          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ steps.v.outputs.version }}
         run: |
           node -e 'const fs = require("node:fs"); const version = process.env.RELEASE_VERSION; for (const file of ["manifest.json", "package.json"]) { if (JSON.parse(fs.readFileSync(file, "utf8")).version !== version) throw new Error(`${file} does not match tag ${version}`); }'
       - name: Attest plugin bundle
+        if: steps.v.outputs.exists == 'false'
         uses: actions/attest@v4
         with:
           subject-path: main.js
       - name: Attest stylesheet
+        if: steps.v.outputs.exists == 'false'
         uses: actions/attest@v4
         with:
           subject-path: styles.css
       - name: Publish release
+        if: steps.v.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" main.js manifest.json styles.css --verify-tag --generate-notes --title "Publico $GITHUB_REF_NAME"
+          VERSION: ${{ steps.v.outputs.version }}
+        run: gh release create "$VERSION" main.js manifest.json styles.css --target "$GITHUB_SHA" --generate-notes --title "Publico $VERSION"
