@@ -36,6 +36,8 @@ export class FindModal extends Modal {
   private extra: Candidate[] = [];
   private more: Pager[] = [];
   private kind: SubjectKind = 'other';
+  /** Move the keys to the grid when the first results land, unless the user is typing. */
+  private gridFirst = true;
   /** Images whose file would not load. They leave the grid. */
   private broken = new Set<string>();
   private failed = new Set<string>();
@@ -85,7 +87,7 @@ export class FindModal extends Modal {
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (this.input.value.trim()) void this.search(this.input.value.trim());
+        if (this.input.value.trim()) { this.input.blur(); void this.search(this.input.value.trim()); }
       } else if (e.key === 'ArrowDown' || e.key === 'Tab') {
         e.preventDefault();
         if (this.list.length) this.focusGrid();
@@ -99,7 +101,12 @@ export class FindModal extends Modal {
     });
     this.peekEl = body.createDiv('publico-peek');
     this.footEl = el.createDiv('publico-foot');
-    window.setTimeout(() => { this.input.focus(); this.input.select(); }, 0);
+    // The search has already run on the note's name, so the grid takes the keys. Typing jumps to the search field.
+    this.modalEl.addEventListener('keydown', (e) => {
+      if (document.activeElement === this.input || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length === 1 && e.key !== ' ') { this.input.value = ''; this.input.focus(); }
+      else if (e.key === 'Backspace') { e.preventDefault(); this.input.focus(); }
+    }, true);
     void this.search(this.input.value);
   }
 
@@ -119,6 +126,7 @@ export class FindModal extends Modal {
     this.more = [];
     this.loadingMore = false;
     this.selected = 0;
+    this.gridFirst = true;
     if (this.peeking) this.togglePeek();
     this.render();
     try {
@@ -188,7 +196,7 @@ export class FindModal extends Modal {
     if (!this.loading && this.list.length === 0) grid.createDiv({ cls: 'publico-empty', text: this.error || 'Nothing found. Try another name.' });
     this.tailEl = null;
     this.renderTail();
-    if (keepFocus) this.focusGrid();
+    if (keepFocus || (this.gridFirst && this.list.length && document.activeElement !== this.input)) { this.gridFirst = false; this.focusGrid(); }
     this.renderFoot();
   }
 
@@ -325,6 +333,7 @@ export class FindModal extends Modal {
     right.createSpan({ text: inline ? '↵ set as cover and inline' : '↵ set as cover' });
     right.createSpan({ text: '⌥↵ insert' });
     right.createSpan({ text: this.peeking ? 'space hide' : 'space or ⌘-click peek' });
+    right.createSpan({ text: 'type to search' });
     right.createSpan({ text: 'esc' });
   }
 

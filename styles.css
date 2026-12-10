@@ -83,3 +83,5 @@
 .publico-tail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .publico-end { grid-column: 1 / -1; padding: 18px 0 8px; font-family: var(--p-mono); color: var(--p-grey); }
 @media (max-width: 760px) { .publico-tail { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* While typing in the search field, the selection is only a hint. */
+.publico-modal:has(.publico-query:focus) .publico-cell.is-selected { box-shadow: 0 0 0 2px var(--p-line); }
