@@ -59,29 +59,30 @@ export default class PublicoPlugin extends Plugin {
     new FindModal(this.app, this, file, this.editorFor(file)).open();
   }
 
-  /** Fast path: take the strongest open-licence match from the note's own Wikidata or Wikipedia link. Never searches, never replaces. */
+  /** Fast path: take the best image with no picker. Uses the same sources and ranking as Find. Never replaces a cover. */
   async quickGrab(file: TFile): Promise<void> {
     const cover = this.settings.mapping.cover;
     if (cover.enabled && this.frontmatter(file)?.[cover.property]) {
-      new Notice('This note already has a cover. Run find image to choose another.');
+      new Notice('This note already has a cover. Use find image to replace it.');
       return;
     }
     const notice = new Notice('Looking for an image…', 0);
     try {
       const subject = this.subject(file);
-      const { candidates, wikidata, kind } = await findAll(fetchJson, subject, { lang: this.settings.language, limit: 0, search: 'never', deep: false, museums: false, sources: this.settings.sources, keys: this.settings.keys });
-      const best = rank(candidates, kind).kept.find((c) => allowed(this.settings, c.licenceClass, c.width));
+      const { candidates, wikidata, kind } = await findAll(fetchJson, subject, { lang: this.settings.language, limit: 20, search: 'auto', museums: true, sources: this.settings.sources, keys: this.settings.keys });
+      const ranked = rank(candidates, kind).kept.filter((c) => allowed(this.settings, c.licenceClass, 0));
+      // Prefer an image at least the minimum width; take the best smaller one rather than nothing.
+      const best = ranked.find((c) => !c.width || c.width >= this.settings.minWidth) ?? ranked[0];
       notice.hide();
       if (!best) {
-        new Notice('No confident match. Opening find image.');
-        this.openFind(file);
+        new Notice('Publico found no image for this note. Try find image with another name.');
         return;
       }
       await this.commit(file, best, { mode: 'cover', replace: new Set(), specimen: this.settings.specimenBlock, wikidata });
     } catch (err) {
       notice.hide();
       console.error('Publico', err);
-      new Notice('Publico could not reach Wikimedia. Check your connection and try again.');
+      new Notice('Publico could not reach its sources. Check your connection and try again.');
     }
   }
 

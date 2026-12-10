@@ -17,7 +17,7 @@ By WOOD OFFICE.
 ## Use
 
 1. Open a note.
-2. Run **Publico: Quick grab image for this note** to take the strongest match from the note's own Wikidata item or Wikipedia article. It only fills empty properties, and you can undo it.
+2. Run **Publico: Quick grab image for this note** to set the best match as the cover without choosing. It skips notes that already have a cover, and you can undo it.
 3. Run **Publico: Find image for this note** to browse a contact sheet of candidates. Use the arrow keys to move, Enter or click to set the cover (you can undo it), and Space, ⌘Y or ⌘-click to look closer.
 4. Assign shortcuts in **Settings → Hotkeys**. None are assigned by default.
 
