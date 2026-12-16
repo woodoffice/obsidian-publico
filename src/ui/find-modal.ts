@@ -84,6 +84,8 @@ export class FindModal extends Modal {
     el.empty();
     this.input = el.createEl('input', { type: 'text', cls: 'publico-query', attr: { 'aria-label': 'Search', spellcheck: 'false' } });
     this.input.value = this.plugin.subject(this.file).title;
+    this.input.addEventListener('focus', () => this.modalEl.addClass('is-typing'));
+    this.input.addEventListener('blur', () => this.modalEl.removeClass('is-typing'));
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
